@@ -3,14 +3,15 @@
 The app is a Next.js 16 server app. It is deployed as a Docker image built from the
 `Dockerfile` in this repo (Next.js `output: 'standalone'`, Node 22 Alpine, non-root user).
 
-Two things are written at runtime and must survive restarts and redeploys:
+Three things are written at runtime and must survive restarts and redeploys:
 
 | What | Path inside the container | Env var |
 | --- | --- | --- |
 | Print rate card (edited in Admin > Print rates) | `/data/print-rates.json` | `PRINT_RATES_FILE` |
 | Uploaded print files | `/data/uploads/print` | `PRINT_UPLOAD_DIR` |
+| Send files to print: token jobs and customer files (`/send`, `/print-queue`) | `/data/uploads/drop` | `DROP_DIR` (defaults to `$DATA_DIR/uploads/drop`) |
 
-Both live under `/data`, which is mounted as a persistent volume. On the first boot of an
+All live under `/data`, which is mounted as a persistent volume. On the first boot of an
 empty volume the entrypoint seeds `print-rates.json` from the copy baked into the image.
 
 ## 1. Create the resource
@@ -27,6 +28,7 @@ Set these in **Configuration > Environment Variables** (not build-time; runtime 
 ```
 PRINT_QUOTE_SECRET=<long random string>
 PRINT_ADMIN_KEY=<the key an admin types in Admin > Print rates>
+PRINT_STAFF_KEY=<the key staff type to open the Print queue; optional, falls back to PRINT_ADMIN_KEY>
 ```
 
 Generate the secret with:
