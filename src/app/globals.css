@@ -827,8 +827,8 @@ body.cd-lock { overflow: hidden; }
 /* Footer is dark and the logo has black text, so sit it on a white tile */
 .logo-foot { display: inline-block; background: #fff; padding: 10px 14px; border-radius: 14px; }
 .logo-foot .logo-img { height: 52px; }
-/* Dark mode: give the header logo the same white tile so the black text stays readable */
-@media (prefers-color-scheme: dark) { .topbar .logo { background: #fff; padding: 4px 8px; border-radius: 10px; } }
+/* The header is always dark and the logo art is the light version, so it needs no white tile.
+   The old dark-mode white tile hid the white "DIGITAL ZONE" wordmark and tagline. */
 @media (max-width: 760px) {
   .topbar-inner { gap: 6px; }
   .logo-img { height: 30px; }
