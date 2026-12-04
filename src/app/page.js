@@ -68,6 +68,24 @@ export default function Home() {
         <div className="sx-car" ref={car}>{popular.map((p) => <ProductTile key={p.id} p={p} />)}</div>
       </section>
 
+      {/* Service banners (Thesis & Record Books, Book Binding): showcase pages, not online products */}
+      <section className="wrap sx-sec bb-banners">
+        <Link href="/thesis-printing" className="bb-banner">
+          <span className="bb-banner-ph"><Photo id="thesis-printing" alt="Thesis & Record Books" /></span>
+          <span className="bb-banner-txt"><span className="bb-badge">For medical students</span>
+            <b>Thesis, record &amp; log books</b>
+            <span>Typing, editing, printing and binding. Send it on WhatsApp.</span></span>
+          <span className="bb-banner-go">See service <Icon name="arrow" /></span>
+        </Link>
+        <Link href="/book-binding" className="bb-banner">
+          <span className="bb-banner-ph"><Photo id="book-binding" alt="Bound books" /></span>
+          <span className="bb-banner-txt"><span className="bb-badge">Book Binding Available</span>
+            <b>Reports, theses &amp; record books</b>
+            <span>Strong, neat binding. Any cover colour.</span></span>
+          <span className="bb-banner-go">See binding <Icon name="arrow" /></span>
+        </Link>
+      </section>
+
       {/* Our Services — the flyer's service groups + highlights */}
       <section className="wrap sx-sec svc" id="services">
         <div className="dr-pop-head"><h2>Our Services</h2><Link className="svc-quote-btn" href="/quote">Get a quote</Link></div>

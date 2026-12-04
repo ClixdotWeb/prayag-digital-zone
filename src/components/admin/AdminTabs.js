@@ -259,7 +259,7 @@ function QuoteCard({ q }) {
   return (
     <div className={`card qcard${overdue ? ' late' : ''}`}>
       <div className="row between"><h3 style={{ margin: 0 }}>{q.id} · {q.product} × {num(q.qty)}</h3><span className="row" style={{ gap: 6 }}>{overdue && <span className="late-tag">Reply overdue</span>}<span className="st">{q.status}</span></span></div>
-      <div className="small muted">{fmtDT(q.at)} · {q.name} · {q.phone} · {q.email}</div><p style={{ whiteSpace: 'pre-line' }}>{q.details}</p>
+      <div className="small muted">{fmtDT(q.at)} · {q.name} · {q.phone}{q.email ? ` · ${q.email}` : ''}</div><p style={{ whiteSpace: 'pre-line' }}>{q.details}</p>
       {q.files?.length > 0 && <div className="files">{q.files.map((f) => <FileCard key={f.id} f={f} />)}</div>}
       {q.status === 'new' && (
         <form className="row qform" onSubmit={(e) => sendQuotation(q.id, formData(e))}>

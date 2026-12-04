@@ -4,7 +4,7 @@
 // the pages and components do not need to change.
 import { STAGES } from './data';
 import {
-  store, DAY, DEMO_USER, inr, round2, uid, sum, product, defaultSel, makeItem, repriceItem, totals, describe, isChoice, visible,
+  store, DAY, DEMO_USER, inr, round2, uid, sum, product, defaultSel, defaultFields, normQty, sideMode, missingSides, SIDE_LABEL, makeItem, repriceItem, totals, describe, isChoice, visible,
   save, rerender, resetDemo, setStatus, notify, log, toast,
 } from './core';
 import { session, navigate, openCart, closeCart, openPay } from './session';
@@ -15,7 +15,7 @@ const findOrder = (id) => S().orders.find((o) => o.id === id);
 
 /* ---------- Product configurator ---------- */
 export function initCfg(p) {
-  if (!session.cfg || session.cfg.pid !== p.id) session.cfg = { pid: p.id, sel: defaultSel(p), qty: '', custom: { w: 210, h: 297 }, files: [], fields: {}, slots: {} };
+  if (!session.cfg || session.cfg.pid !== p.id) session.cfg = { pid: p.id, sel: defaultSel(p), qty: '', custom: { w: 210, h: 297 }, files: [], fields: defaultFields(p), slots: {} };
   return session.cfg;
 }
 export function pickOption(p, key, i) {
@@ -63,18 +63,32 @@ function addCfgToCart() {
   const cfg = session.cfg;
   const p = product(cfg.pid);
   const custom = p.options.some((g) => isChoice(g) && !g.multi && visible(g, cfg.sel) && g.choices[cfg.sel[g.key]]?.custom) ? cfg.custom : null;
-  const { fields, files } = cfgExtras(p, cfg);
-  S().cart.push(makeItem(cfg.pid, cfg.sel, Math.max(p.minQty, parseInt(cfg.qty, 10) || p.minQty), custom, files, fields));
+  let { fields, files } = cfgExtras(p, cfg);
+  const mode = sideMode(p, cfg.sel);
+  if (mode) {
+    // Double-sided products: Front (and Back when double) are required; a Back file left over from "Double" is dropped for "Single".
+    const missing = missingSides(p, cfg.sel, files);
+    if (missing.length) { toast(`Upload the ${missing.map((s) => SIDE_LABEL[s].toLowerCase()).join(' and ')} design`, 'Needed before you can order'); return false; }
+    files = files.filter((f) => f.side !== 'back' || mode === 'double');
+  }
+  S().cart.push(makeItem(cfg.pid, cfg.sel, normQty(p, cfg.qty), custom, files, fields));
   session.cfg = null;
   save();
+  return true;
 }
-export function addToCart() { addCfgToCart(); openCart(true); }
-export function buyNow() { addCfgToCart(); navigate('/cart'); }
+export function addToCart() { if (addCfgToCart()) openCart(true); }
+export function buyNow() { if (addCfgToCart()) navigate('/cart'); }
+/** Front Side / Back Side box: one file per side (a new upload replaces the old one). */
+export function setSideFile(side, rec) {
+  session.cfg.files = [...session.cfg.files.filter((f) => f.side !== side), { ...rec, side }];
+  toast(`${SIDE_LABEL[side]} uploaded`, rec.name); rerender();
+}
+export function removeSideFile(side) { session.cfg.files = session.cfg.files.filter((f) => f.side !== side); rerender(); }
 
 /* ---------- Cart, wishlist ---------- */
 export function quickAdd(pid) {
   const p = product(pid);
-  S().cart.push(makeItem(p.id, defaultSel(p), p.minQty, null, []));
+  S().cart.push(makeItem(p.id, defaultSel(p), normQty(p, p.minQty), null, [], defaultFields(p)));
   save();
   openCart(true);
 }
@@ -95,7 +109,7 @@ export function removeItem(id, saved) { const k = saved ? 'saved' : 'cart'; S()[
 export function setCartQty(id, value) {
   const it = S().cart.find((i) => i.id === id);
   const p = product(it.pid);
-  it.qty = Math.max(p.minQty, parseInt(value, 10) || p.minQty);
+  it.qty = normQty(p, value);
   repriceItem(it); save();
 }
 export function applyCoupon(code) {
@@ -175,6 +189,7 @@ export function orderArtwork(kind, orderId, idx, recs, fileId) {
     const old = it.files.find((f) => f.id === fileId);
     old.superseded = true;
     recs[0].version = old.version + 1;
+    if (old.side) recs[0].side = old.side; // a replaced Front stays the Front
     it.files.push(recs[0]);
     log('Customer', `${o.id}: replaced ${old.name} with ${recs[0].name} (v${recs[0].version})`);
   } else {
@@ -195,7 +210,7 @@ export function acceptQuote(id, byAdmin) {
   const u = S().user;
   const cust = { name: q.name, email: q.email, phone: q.phone, ...(u && u.email === q.email ? { address: u.address, city: u.city, state: u.state, pin: u.pin } : {}) };
   const o = {
-    id: 'PO-' + S().nextOrder++, customer: cust, items: [{ id: uid(), pid: null, name: q.product, qty: q.qty, specs: [q.details], per: round2(q.price / q.qty), flat: 0, total: q.price, files: q.files || [] }],
+    id: 'PO-' + S().nextOrder++, customer: cust, items: [{ id: uid(), pid: null, name: q.product, qty: q.qty, specs: String(q.details || '').split('\n').map((x) => x.trim()).filter(Boolean), per: round2(q.price / q.qty), flat: 0, total: q.price, files: q.files || [] }],
     totals: t, method: 'standard', notes: `From quotation ${q.id}`, status: 0, history: [{ s: 0, at: now, by: byAdmin ? 'Admin' : 'Customer' }],
     createdAt: now, due: now + 8 * DAY, payments: [], refunds: [], paid: 0, operator: '', machine: '', prodNotes: '', courier: '', tracking: '', cancelled: false,
   };
@@ -285,7 +300,7 @@ export function adminRecordPayment(id, method = 'Cash / UPI at counter') {
 export function createWalkInOrder(d) {
   const items = d.lines.map((l) => (l.custom
     ? { id: uid(), pid: null, name: l.name, qty: l.qty, specs: l.details ? [l.details] : [], per: round2(l.price / l.qty), flat: 0, total: round2(l.price), files: [] }
-    : makeItem(l.pid, l.sel, l.qty, null, [])));
+    : makeItem(l.pid, l.sel, l.qty, null, [], l.fields)));
   if (items.length && d.files?.length) items[0].files = d.files;
   const t = totals(items, '', d.method);
   const now = Date.now();

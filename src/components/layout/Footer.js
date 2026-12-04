@@ -28,11 +28,11 @@ export default function Footer() {
           </div>
           <div><h4>Products</h4><ul>
             <li><Link href="/product/visiting-cards">Visiting cards</Link></li><li><Link href="/product/brochures">Brochures</Link></li>
-            <li><Link href="/product/flyers">Flyers</Link></li><li><Link href="/product/stickers">Stickers</Link></li><li><Link href="/product/booklets">Booklets</Link></li></ul></div>
+            <li><Link href="/product/flyers">Flyers</Link></li><li><Link href="/product/stickers">Stickers</Link></li><li><Link href="/product/envelopes">Envelopes</Link></li><li><Link href="/product/booklets">Booklets</Link></li></ul></div>
           <div><h4>Services</h4><ul>
-            <li><Link href="/products?cat=a3-express">A3 express printing</Link></li><li><Link href="/product/book-binding">Book binding</Link></li>
+            <li><Link href="/send">Send files to print</Link></li><li><Link href="/products?cat=a3-express">A3 express printing</Link></li><li><Link href="/book-binding">Book binding</Link></li>
             <li><Link href="/product/offset-printing">Offset printing</Link></li><li><Link href="/product/seal-making">Seal making</Link></li>
-            <li><Link href="/product/pvc-id-cards">PVC ID cards</Link></li><li><Link href="/products?cat=services">All services</Link></li></ul></div>
+            <li><Link href="/product/pvc-id-cards">PVC ID cards &amp; lanyards</Link></li><li><Link href="/products?cat=services">All services</Link></li></ul></div>
           <div><h4>Company</h4><ul>
             <li><Link href="/page/about">About us</Link></li><li><Link href="/page/services">Services</Link></li><li><Link href="/page/blog">Blog</Link></li>
             <li><Link href="/page/careers">Careers</Link></li><li><Link href="/page/contact">Contact</Link></li></ul></div>

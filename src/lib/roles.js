@@ -30,6 +30,7 @@ const CAN = {
   prices: ['owner', 'front', 'accounts'],    // any amount on an order
   contacts: ['owner', 'front', 'accounts'],  // customer phone, email, address
   production: ['owner', 'production'],      // the /production screen
+  printQueue: ['owner', 'front', 'production'], // the /print-queue screen ("Send files to print" tokens)
 };
 
 let current = 'owner';

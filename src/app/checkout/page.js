@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useApp } from '@/context/StoreProvider';
-import { inr, round2, totals } from '@/lib/core';
+import { filesSummary, inr, round2, totals } from '@/lib/core';
 import { session } from '@/lib/session';
 import { setCheckoutMethod, submitCheckout } from '@/lib/actions';
 
@@ -46,7 +46,7 @@ export default function Checkout() {
           </div>
         </div>
         <div className="card price-box"><h2>Order summary</h2>
-          {S.cart.map((i) => <div className="kv" key={i.id}><span>{i.name} × {i.qty}</span><span>{inr(i.total)}</span></div>)}
+          {S.cart.map((i) => <div className="kv" key={i.id}><span>{i.name} × {i.qty}{i.kind !== 'print' && i.files?.some((f) => f.side) && <small className="muted" style={{ display: 'block' }}>{filesSummary(i.files)}</small>}</span><span>{inr(i.total)}</span></div>)}
           {t.disc > 0 && <div className="kv"><span>Coupon {t.coupon}</span><span>− {inr(t.disc)}</span></div>}
           <div className="kv"><span>GST {st.gstPct}%</span><span>{inr(t.gst)}</span></div>
           <div className="kv"><span>Delivery</span><span>{t.delivery ? inr(t.delivery) : 'Free'}</span></div>

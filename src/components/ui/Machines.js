@@ -1,6 +1,8 @@
 'use client';
 // "Our machines" gallery. Drop real photos into public/img/machines/<id>.jpg — until then a placeholder shows.
+import Link from 'next/link';
 import { useState } from 'react';
+import { SHOP_MACHINES } from '@/lib/data';
 
 export const MACHINES = [
   { id: 'colour-press', name: 'Colour production press', desc: 'Sharp, consistent digital colour for cards, brochures and posters.' },
@@ -9,7 +11,7 @@ export const MACHINES = [
   { id: 'digital-press', name: 'Digital printing & copying', desc: 'Fast short runs, copies and finished booklets.' },
 ];
 
-function Shot({ m }) {
+function Shot({ m, src }) {
   const [missing, setMissing] = useState(false);
   if (missing) return (
     <div className="mc-ph" aria-hidden="true">
@@ -17,7 +19,25 @@ function Shot({ m }) {
       <span>Photo coming soon</span>
     </div>
   );
-  return <img src={`/img/machines/${m.id}.jpg`} alt={m.name} loading="lazy" onError={() => setMissing(true)} />;
+  return <img src={src || `/img/machines/${m.id}.jpg`} alt={m.name} loading="lazy" onError={() => setMissing(true)} />;
+}
+
+/** "Also in our shop": one row of smaller machine cards (list in lib/data.js → SHOP_MACHINES). Scrolls sideways on phones. */
+function MoreMachines() {
+  if (!SHOP_MACHINES.length) return null;
+  return (
+    <div className="mc-more">
+      <h3>Also in our shop</h3>
+      <div className="mc-row">
+        {SHOP_MACHINES.map((m) => {
+          const body = <><div className="mc-sm-img"><Shot m={m} src={m.photo} /></div><div className="mc-sm-txt"><b>{m.name}</b><span>{m.desc}</span></div></>;
+          return m.href
+            ? <Link key={m.name} href={m.href} className="mc-sm">{body}</Link>
+            : <div key={m.name} className="mc-sm">{body}</div>;
+        })}
+      </div>
+    </div>
+  );
 }
 
 export default function Machines({ className = '' }) {
@@ -35,6 +55,7 @@ export default function Machines({ className = '' }) {
           </figure>
         ))}
       </div>
+      <MoreMachines />
     </section>
   );
 }

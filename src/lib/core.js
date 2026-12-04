@@ -51,10 +51,80 @@ export const isChoice = (g) => !g.type;
 export const visible = (g, sel) => !g.showIf || (g.showIf.in || []).includes(sel?.[g.showIf.key] ?? 0);
 /** Priced products have a base price. Products without one show "Get a quote" until admin sets it. */
 export const priced = (p) => typeof p.base === 'number' && p.base > 0;
-/** True when the product, or any selected choice, has no rate yet. */
-export function needsQuote(p, sel) {
+/** True when the product, or any selected choice, has no rate yet (or the options need staff to check them). */
+export function needsQuote(p, sel, fields, slots) {
   if (!priced(p)) return true;
-  return p.options.some((g) => isChoice(g) && visible(g, sel) && (g.multi ? (sel[g.key] || []) : [sel[g.key] ?? 0]).some((i) => g.choices[i]?.quote));
+  return !!quoteReason(p, sel, fields, slots);
+}
+/** Why the chosen options need a quote instead of an automatic price, or null. Shown above "Request a quote". */
+export function quoteReason(p, sel, fields, slots) {
+  for (const g of p.options) {
+    if (!visible(g, sel)) continue;
+    if (isChoice(g)) {
+      const c = (g.multi ? (sel[g.key] || []) : [sel[g.key] ?? g.default ?? 0]).map((i) => g.choices[i]).find((x) => x?.quote);
+      if (c) return c.quoteNote || 'The option you picked is priced on request.';
+    } else if (g.type === 'number' && g.quoteAbove && numVal(g, fields) > g.quoteAbove) {
+      return g.quoteNote || `More than ${g.quoteAbove} needs our staff to check it.`;
+    } else if (g.type === 'upload' && g.quoteIfFile && (slots?.[g.key] || []).length) {
+      return g.quoteNote || 'Our staff will check your file and send you a price.';
+    }
+  }
+  for (const rule of p.quoteWhen || []) { const r = rule(sel, fields || {}, (k) => numVal(p.options.find((g) => g.key === k), fields)); if (r) return r; }
+  return null;
+}
+/** Value of a number field as used for price and the order: at least `min`, rounded up to `multipleOf`, else its default. */
+export function numVal(g, fields) {
+  if (!g) return 0;
+  let n = parseInt(fields?.[g.key], 10);
+  if (!(n > 0)) n = g.default || 0;
+  if (g.min) n = Math.max(g.min, n);
+  if (g.multipleOf) n = Math.ceil(n / g.multipleOf) * g.multipleOf;
+  return n;
+}
+/** Quantity as ordered: at least the minimum, rounded up to the product's step (e.g. booklets: even numbers only). */
+export function normQty(p, q) {
+  let n = Math.max(p.minQty, parseInt(q, 10) || p.minQty);
+  if (p.qtyStep > 1) n = Math.ceil(n / p.qtyStep) * p.qtyStep;
+  // Fixed steps (offset items: 1000, 2000, 3000…): snap up to the next step; above the last step, round up to `step`.
+  if (p.qtyFixed && p.qtyPicks?.length) {
+    const next = p.qtyPicks.find((x) => x >= n);
+    n = next ?? Math.ceil(n / (p.step || 1)) * (p.step || 1);
+  }
+  return n;
+}
+/** Delivery-time text: "Ready in 5–7 working days" (outside-press items) or from `days`. */
+export function readyText(p) {
+  if (p.readyDays) return `Ready in ${p.readyDays} working days`;
+  return p.days ? `Ready in ${p.days} working day${p.days === 1 ? '' : 's'}` : '';
+}
+/* ---------- Front / Back design upload (double-sided products) ---------- */
+/** File types for the Front Side / Back Side boxes. */
+export const SIDE_EXT = ['pdf', 'jpg', 'jpeg', 'png', 'ai', 'cdr'];
+export const SIDE_LABEL = { front: 'Front side', back: 'Back side' };
+/** The product's Single / Double side choice, if it has one (visiting cards, brochures, flyers, offset items…). */
+export const sidesGroup = (p) => p.options.find((g) => g.key === 'sides' && isChoice(g) && g.choices.some((c) => /double/i.test(c.label)));
+/** 'single' | 'double' when the product takes Front / Back files, else null (no sides option, or it is hidden). */
+export function sideMode(p, sel) {
+  const g = sidesGroup(p);
+  if (!g || !visible(g, sel)) return null;
+  return /double/i.test(g.choices[sel?.[g.key] ?? g.default ?? 0]?.label || '') ? 'double' : 'single';
+}
+/** Sides still missing a file before the customer can order: Front always, Back too when double-sided. */
+export function missingSides(p, sel, files) {
+  const mode = sideMode(p, sel);
+  if (!mode) return [];
+  const need = mode === 'double' ? ['front', 'back'] : ['front'];
+  return need.filter((s) => !(files || []).some((f) => f.side === s && !f.superseded));
+}
+/** "Front: card-a.pdf · Back: card-b.pdf" (or "2 design files"), for the cart and checkout summary. */
+export function filesSummary(files) {
+  const live = (files || []).filter((f) => !f.superseded);
+  if (!live.length) return '';
+  const sided = live.filter((f) => f.side);
+  if (!sided.length) return `${live.length} design file${live.length === 1 ? '' : 's'} attached`;
+  const order = { front: 0, back: 1 };
+  return [...sided].sort((a, b) => order[a.side] - order[b.side]).map((f) => `${f.side === 'front' ? 'Front' : 'Back'}: ${f.name}`)
+    .concat(live.length > sided.length ? [`+${live.length - sided.length} more`] : []).join(' · ');
 }
 /** A product belongs to its own category and to any extra sections (e.g. A3 Express Printing). */
 export const inCat = (p, cat) => p.cat === cat || (p.sections || []).includes(cat);
@@ -65,14 +135,24 @@ export function allProducts(includeInactive) {
 }
 export function defaultSel(p) {
   const sel = {};
-  p.options.filter(isChoice).forEach((g) => { sel[g.key] = g.multi ? [] : 0; });
+  p.options.filter(isChoice).forEach((g) => { sel[g.key] = g.multi ? [] : (g.default ?? 0); });
   return sel;
 }
-export function calc(p, sel, qty, custom) {
+/** Starting values for text / number fields that have a default (e.g. booklet pages: 8). */
+export function defaultFields(p) {
+  return Object.fromEntries(p.options.filter((g) => !isChoice(g) && g.default !== undefined).map((g) => [g.key, g.default]));
+}
+/**
+ * Price per piece = (base + choice `add`s + number fields × `addEach` + choice `addPer` × a number field) × choice `mult`s,
+ * then the quantity tier; `flat` = one-time setup. `fields` holds number inputs such as booklet pages.
+ */
+export function calc(p, sel, qty, custom, fields) {
   let unit = p.base, mult = 1, flat = 0;
   for (const g of p.options) {
-    if (!isChoice(g) || !visible(g, sel)) continue;
-    const idxs = g.multi ? sel[g.key] || [] : [sel[g.key] ?? 0];
+    if (!visible(g, sel)) continue;
+    if (g.type === 'number' && g.addEach) { unit += numVal(g, fields) * g.addEach; continue; }
+    if (!isChoice(g)) continue;
+    const idxs = g.multi ? sel[g.key] || [] : [sel[g.key] ?? g.default ?? 0];
     for (const i of idxs) {
       const c = g.choices[i];
       if (!c) continue;
@@ -83,6 +163,7 @@ export function calc(p, sel, qty, custom) {
       }
       if (c.mult) mult *= c.mult;
       if (c.add) unit += c.add;
+      if (c.addPer) unit += numVal(p.options.find((x) => x.key === c.addPer[0]), fields) * c.addPer[1];
       if (c.flat) flat += c.flat;
     }
   }
@@ -93,27 +174,32 @@ export function calc(p, sel, qty, custom) {
   return { per: round2(per), flat, tier, total: round2(per * qty + flat) };
 }
 /** Fixed quantity choices for a product (e.g. visiting cards: 100 / 200 / 500 / 1000 / 2000). */
-export function qtyOptions(p) { return [1, 2, 5, 10, 20].map((m) => p.minQty * m); }
+export function qtyOptions(p) { return p.qtyPicks || [1, 2, 5, 10, 20].map((m) => p.minQty * m); }
 /** Lowest starting price, or null for quote-only products. */
-export function startPrice(p) { return priced(p) ? calc(p, defaultSel(p), p.minQty).total : null; }
+export function startPrice(p) { return priced(p) ? calc(p, defaultSel(p), p.minQty, null, defaultFields(p)).total : null; }
 export function describe(p, sel, custom, fields) {
   return p.options.map((g) => {
     if (!visible(g, sel)) return null;
     if (g.type === 'upload') return null;
-    if (g.type === 'text' || g.type === 'number') { const v = String(fields?.[g.key] ?? '').trim(); return v ? `${g.label}: ${v}` : null; }
-    if (g.type === 'dims') { const v = fields?.[g.key] || {}; return v.w && v.h ? `${g.label}: ${v.w} × ${v.h} ${g.unit || ''}`.trim() : null; }
+    if (g.type === 'number' && (g.multipleOf || g.addEach)) {
+      // Rounded value, plus how many blank pages that adds (e.g. "Pages: 120 (118 + 2 blank)").
+      const n = numVal(g, fields), typed = parseInt(fields?.[g.key], 10);
+      return `${g.label}: ${n}${typed > 0 && typed < n && g.blankWord ? ` (${typed} + ${n - typed} ${g.blankWord})` : ''}`;
+    }
+    if (g.type === 'text' || g.type === 'number') { const v = String(fields?.[g.key] ?? '').trim(); return v ? `${g.specLabel || g.label}: ${v}` : null; }
+    if (g.type === 'dims') { const v = fields?.[g.key] || {}; return v.w && v.h ? `${g.label}: ${v.w} × ${v.h} ${v.unit || g.unit || ''}`.trim() : null; }
     if (g.multi) {
       const v = (sel[g.key] || []).map((i) => g.choices[i].label);
       return v.length ? `${g.label}: ${v.join(', ')}` : null;
     }
-    const c = g.choices[sel[g.key] ?? 0];
+    const c = g.choices[sel[g.key] ?? g.default ?? 0];
     if (c.custom) return `${g.label}: Custom ${custom?.w} × ${custom?.h} mm`;
-    return `${g.label}: ${c.label}`;
+    return `${g.specLabel || g.label}: ${c.label}`;
   }).filter(Boolean);
 }
 export function makeItem(pid, sel, qty, custom, files, fields) {
   const p = product(pid);
-  const pr = calc(p, sel, qty, custom);
+  const pr = calc(p, sel, qty, custom, fields);
   return {
     id: uid(), pid, name: p.name, sel: JSON.parse(JSON.stringify(sel)), qty, custom: custom ? { ...custom } : null,
     fields: fields ? JSON.parse(JSON.stringify(fields)) : undefined,
@@ -122,7 +208,7 @@ export function makeItem(pid, sel, qty, custom, files, fields) {
 }
 export function repriceItem(it) {
   const p = product(it.pid);
-  const pr = calc(p, it.sel, it.qty, it.custom);
+  const pr = calc(p, it.sel, it.qty, it.custom, it.fields);
   Object.assign(it, { per: pr.per, flat: pr.flat, total: pr.total });
   it.specs = describe(p, it.sel, it.custom, it.fields);
 }
@@ -161,11 +247,13 @@ export function load() {
     if (raw) {
       store.S = JSON.parse(raw);
       if (store.S.settings.company === 'PrintCo') store.S.settings.company = 'BRD';
+      mergeIdCardLanyard();
       // Products removed from the catalogue drop out of carts and wishlists; past orders keep their own copy.
       const exists = (i) => i.kind === 'print' || !!PRODUCTS.find((p) => p.id === i.pid);
       store.S.cart = (store.S.cart || []).filter(exists);
       store.S.saved = (store.S.saved || []).filter(exists);
       store.S.wishlist = (store.S.wishlist || []).filter((id) => PRODUCTS.some((p) => p.id === id));
+      cleanSelections();
       autoComplete();
       localStorage.setItem(LS_KEY, JSON.stringify(store.S));
       return;
@@ -173,6 +261,56 @@ export function load() {
   } catch { /* fall through to demo data */ }
   store.S = seed();
   localStorage.setItem(LS_KEY, JSON.stringify(store.S));
+}
+/** PVC ID cards and lanyards are now one product ("PVC ID Card & Lanyard"). Saved cart / saved-for-later items and
+ *  wishlists move over: old lanyard lines become "Lanyard only", old card lines "ID card only". */
+function mergeIdCardLanyard() {
+  const S = store.S;
+  for (const it of [...(S.cart || []), ...(S.saved || [])]) {
+    if (it.pid === 'lanyards') {
+      const o = it.sel || {};
+      it.pid = 'pvc-id-cards'; it.name = 'PVC ID Card & Lanyard';
+      it.sel = { need: 2, width: o.width ?? 0, lsides: o.sides ?? 0, hook: o.hook ?? 0 };
+    } else if (it.pid === 'pvc-id-cards' && it.sel && it.sel.need === undefined) {
+      it.sel.need = 1; it.name = 'PVC ID Card & Lanyard';
+    }
+  }
+  if (S.wishlist?.includes('lanyards')) S.wishlist = [...new Set(S.wishlist.map((id) => (id === 'lanyards' ? 'pvc-id-cards' : id)))];
+}
+/** Booklets used to have Pages as fixed buttons (8 / 16 / 32) and lamination None / Matte / Gloss / Velvet on the cover.
+ *  Old saved cart lines keep their page count and cover lamination; B&W, binding and inner paper are gone (full colour, stapled). */
+function migrateBooklet(it) {
+  const s = it.sel;
+  if (!Number.isInteger(s.pages) && !('binding' in s) && !('gsm' in s)) return; // already the new shape
+  it.fields = { ...(it.fields || {}) };
+  if (Number.isInteger(s.pages)) it.fields.pages = [8, 16, 32][s.pages] || 8;
+  const oldLam = Number.isInteger(s.lamination) ? s.lamination : 0; // 0 None, 1 Matte, 2 Gloss, 3 Velvet
+  it.sel = { size: Number.isInteger(s.size) ? s.size : 0, lamWhere: oldLam ? 1 : 0, lamination: oldLam === 2 ? 0 : 1 };
+}
+/** Drop saved choices for option groups a product no longer has (e.g. the old sticker size / material / finishing),
+ *  fill in new groups with their default, and reprice cart items. Past orders keep their own copy. */
+function cleanSelections() {
+  const S = store.S;
+  for (const it of [...(S.cart || []), ...(S.saved || [])]) {
+    if (it.kind === 'print' || !it.sel) continue;
+    const p = product(it.pid);
+    if (!p) continue;
+    if (it.pid === 'booklets') migrateBooklet(it);
+    const sel = {};
+    for (const g of p.options.filter(isChoice)) {
+      const v = it.sel[g.key];
+      sel[g.key] = g.multi ? (Array.isArray(v) ? v.filter((i) => g.choices[i]) : [])
+        : (Number.isInteger(v) && g.choices[v] ? v : (g.default ?? 0));
+    }
+    if (p.qtyStep > 1) it.qty = normQty(p, it.qty);
+    it.sel = sel;
+    if (priced(p)) repriceItem(it); else it.specs = describe(p, it.sel, it.custom, it.fields);
+  }
+  for (const [pid, ed] of Object.entries(S.productEdits || {})) {
+    const p = PRODUCTS.find((x) => x.id === pid);
+    if (!p || !ed.choicePrices) continue;
+    for (const key of Object.keys(ed.choicePrices)) if (!p.options.some((g) => g.key === key)) delete ed.choicePrices[key];
+  }
 }
 export function resetDemo() { localStorage.removeItem(LS_KEY); store.S = seed(); save(); }
 
@@ -197,10 +335,11 @@ export function seed() {
     { name: 'Calicut Dental Clinic', email: 'admin@cdc.example', phone: '+91 90000 44444', address: 'Nadakkavu', city: 'Kozhikode', state: 'Kerala', pin: '673011' },
   ];
   const mk = (c, lines, status, daysAgo, extra = {}) => {
-    const items = lines.map(([pid, selPatch, qty]) => {
+    const items = lines.map(([pid, selPatch, qty, fields]) => {
       const p = product(pid);
       const sel = { ...defaultSel(p), ...selPatch };
-      return makeItem(pid, sel, qty, null, [{ id: uid(), name: `${pid}-artwork.pdf`, size: 2400000 + Math.round(Math.random() * 9e6), ext: 'pdf', version: 1, at: now - daysAgo * DAY }]);
+      return makeItem(pid, sel, qty, null, [{ id: uid(), name: `${pid}-artwork.pdf`, size: 2400000 + Math.round(Math.random() * 9e6), ext: 'pdf', version: 1, at: now - daysAgo * DAY }],
+        { ...defaultFields(p), ...fields });
     });
     const t = totals(items, '', 'standard');
     const created = now - daysAgo * DAY;
@@ -215,16 +354,16 @@ export function seed() {
     S.orders.push(o);
     return o;
   };
-  mk(cust[2], [['stickers', { paper: 1 }, 2000], ['flyers', {}, 500]], 10, 12, { courier: 'DTDC', tracking: 'D12345678' });
+  mk(cust[2], [['stickers', { scoring: 1 }, 2000], ['flyers', {}, 500]], 10, 12, { courier: 'DTDC', tracking: 'D12345678' });
   mk(cust[0], [['visiting-cards', { paper: 4, lamination: 3, finishing: [1] }, 500]], 10, 9, { courier: 'India Post', tracking: 'EK123456789IN' });
-  mk(cust[1], [['booklets', { pages: 1 }, 100]], 6, 6, { operator: 'Fathima', machine: MACHINES[0], prodNotes: 'Use client-supplied Pantone 186C for logo.' });
+  mk(cust[1], [['booklets', {}, 100, { pages: 16 }]], 6, 6, { operator: 'Fathima', machine: MACHINES[0], prodNotes: 'Use client-supplied Pantone 186C for logo.' });
   mk(cust[4], [['posters', {}, 50], ['visiting-cards', {}, 300]], 4, 4, { operator: 'Suresh', machine: MACHINES[1] });
   mk(cust[0], [['brochures', { gsm: 1, lamination: 1 }, 250]], 8, 5, { courier: 'DTDC', tracking: 'D98765432' });
   mk(cust[3], [['flyers', { size: 1 }, 1000]], 3, 3);
   mk(cust[0], [['posters', { gsm: 1 }, 20]], 2, 1);
   mk(cust[1], [['brochures', {}, 500]], 1, 0);
   // A part-paid order
-  const pp = mk(cust[4], [['booklets', { pages: 1, binding: 3 }, 100]], 1, 0);
+  const pp = mk(cust[4], [['booklets', { cover: 1, coverGsm: 1 }, 100, { pages: 24 }]], 1, 0);
   pp.paid = round2(pp.totals.total / 2);
   pp.payments[0].amount = pp.paid;
   pp.payments[0].note = 'Advance 50%';
@@ -245,7 +384,7 @@ export function seed() {
   pj.due = now + DAY;
 
   S.quotes.push(
-    { id: 'Q-' + S.nextQuote++, name: 'Kasavu Textiles', email: 'buy@kasavu.example', phone: '+91 90000 55555', product: 'PVC ID Card Printing', qty: 250, details: 'Staff ID cards, double side, with printed lanyards. Need before Onam.', files: [], status: 'new', at: now - DAY / 2 },
+    { id: 'Q-' + S.nextQuote++, name: 'Kasavu Textiles', email: 'buy@kasavu.example', phone: '+91 90000 55555', product: 'PVC ID Card & Lanyard', qty: 250, details: 'Staff ID cards, double side, with printed lanyards. Need before Onam.', files: [], status: 'new', at: now - DAY / 2 },
     { id: 'Q-' + S.nextQuote++, name: demo.name, email: demo.email, phone: demo.phone, product: 'Wedding cards with foil + envelope', qty: 300, details: 'Square 6 × 6 in, gold foil, matching envelope.', files: [], status: 'sent', price: 21000, validUntil: now + 10 * DAY, adminNote: 'Includes envelopes and gold foiling on front. 7 working days.', at: now - 2 * DAY },
   );
   S.tickets.push({ id: 'T-1', email: demo.email, name: demo.name, subject: 'Change delivery address for PO-1005', msg: 'Please deliver to our new office.', status: 'open', at: now - DAY });

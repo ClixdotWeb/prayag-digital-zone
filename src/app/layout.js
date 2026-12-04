@@ -2,6 +2,7 @@ import { Archivo, Montserrat } from 'next/font/google';
 import './globals.css';
 import '@/styles/theme-storex.css';
 import '@/styles/admin.css';
+import '@/styles/send-queue.css';
 import { StoreProvider } from '@/context/StoreProvider';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';

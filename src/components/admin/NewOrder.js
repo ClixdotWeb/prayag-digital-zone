@@ -4,19 +4,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { allProducts, calc, defaultSel, isChoice, money, priced, product, totals, visible } from '@/lib/core';
+import { allProducts, calc, defaultFields, defaultSel, isChoice, money, normQty, numVal, priced, product, quoteReason, totals, visible } from '@/lib/core';
 import { createWalkInOrder } from '@/lib/actions';
 import { can } from '@/lib/roles';
 import { Drop, FileCard } from '@/components/ui/Files';
 
-const newLine = () => ({ k: Math.random().toString(36).slice(2), type: 'product', pid: '', sel: {}, qty: '', name: '', price: '', details: '' });
+const newLine = () => ({ k: Math.random().toString(36).slice(2), type: 'product', pid: '', sel: {}, fields: {}, qty: '', name: '', price: '', details: '' });
 
 function lineTotal(l) {
   if (l.type === 'custom') return +l.price > 0 ? +l.price : 0;
   if (!l.pid) return 0;
   const p = product(l.pid);
-  const qty = Math.max(p.minQty, parseInt(l.qty, 10) || p.minQty);
-  return calc(p, l.sel, qty).total;
+  return calc(p, l.sel, normQty(p, l.qty), null, l.fields).total;
 }
 
 function Line({ l, i, update, remove, many }) {
@@ -31,10 +30,12 @@ function Line({ l, i, update, remove, many }) {
         <button type="button" className={l.type === 'custom' ? 'on' : ''} aria-pressed={l.type === 'custom'} onClick={() => update({ type: 'custom' })}>Custom job</button>
       </div>
       {l.type === 'product' ? <>
-        <label className="field">Product<select value={l.pid} required onChange={(e) => { const np = product(e.target.value); update({ pid: e.target.value, sel: np ? defaultSel(np) : {}, qty: np ? String(np.minQty) : '' }); }}>
+        <label className="field">Product<select value={l.pid} required onChange={(e) => { const np = product(e.target.value); update({ pid: e.target.value, sel: np ? defaultSel(np) : {}, fields: np ? defaultFields(np) : {}, qty: np ? String(np.minQty) : '' }); }}>
           <option value="">Choose a product…</option>{products.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         {p && <div className="nl-opts">
-          {p.options.filter((g) => isChoice(g) && visible(g, l.sel)).map((g) => (g.multi ? (
+          {p.options.filter((g) => isChoice(g) && visible(g, l.sel)).map((g) => (g.fixed ? (
+            <label key={g.key} className="field">{g.label}<input value={g.choices[0].label} readOnly /></label>
+          ) : g.multi ? (
             <fieldset key={g.key} className="field nl-multi"><legend>{g.label}</legend>
               {g.choices.map((c, ci) => c.quote ? null : (
                 <label key={ci} className="check"><input type="checkbox" checked={(l.sel[g.key] || []).includes(ci)}
@@ -44,9 +45,16 @@ function Line({ l, i, update, remove, many }) {
             <label key={g.key} className="field">{g.label}<select value={l.sel[g.key] ?? 0} onChange={(e) => update({ sel: { ...l.sel, [g.key]: +e.target.value } })}>
               {g.choices.map((c, ci) => (c.quote || c.custom ? null : <option key={ci} value={ci}>{c.label}</option>))}</select></label>
           )))}
-          <label className="field">Quantity (min {p.minQty.toLocaleString('en-IN')})<input type="number" min={p.minQty} step="1" required value={l.qty} onChange={(e) => update({ qty: e.target.value })} /></label>
+          {p.options.filter((g) => g.type === 'number' && g.addEach && visible(g, l.sel)).map((g) => (
+            <label key={g.key} className="field">{g.label}{g.multipleOf ? ` (×${g.multipleOf})` : ''}<input type="number" min={g.min || 1} step={g.multipleOf || 1} value={l.fields?.[g.key] ?? ''}
+              onChange={(e) => update({ fields: { ...l.fields, [g.key]: e.target.value } })} /></label>))}
+          {p.options.filter((g) => g.type === 'text' && visible(g, l.sel)).map((g) => (
+            <label key={g.key} className="field nl-wide">{g.label}<input value={l.fields?.[g.key] ?? ''} onChange={(e) => update({ fields: { ...l.fields, [g.key]: e.target.value } })} /></label>))}
+          <label className="field">Quantity (min {p.minQty.toLocaleString('en-IN')}{p.qtyStep > 1 ? `, step ${p.qtyStep}` : ''})<input type="number" min={p.minQty} step={p.qtyStep || 1} required value={l.qty} onChange={(e) => update({ qty: e.target.value })} /></label>
         </div>}
-        {p && parseInt(l.qty, 10) < p.minQty && <p className="small warn-text">Minimum quantity is {p.minQty}. It will be raised to {p.minQty}.</p>}
+        {p && parseInt(l.qty, 10) > 0 && normQty(p, l.qty) !== parseInt(l.qty, 10) && <p className="small warn-text">Quantity will be {normQty(p, l.qty)} (minimum {p.minQty}{p.qtyStep > 1 ? `, in steps of ${p.qtyStep}` : ''}).</p>}
+        {p && p.options.filter((g) => g.multipleOf && visible(g, l.sel) && parseInt(l.fields?.[g.key], 10) > 0 && numVal(g, l.fields) !== parseInt(l.fields[g.key], 10)).map((g) => <p key={g.key} className="small warn-text">{g.label} will be {numVal(g, l.fields)}.</p>)}
+        {p && quoteReason(p, l.sel, l.fields) && <p className="small warn-text">Website customers would get “Request a quote” here: {quoteReason(p, l.sel, l.fields)} Check before taking the order.</p>}
       </> : <div className="nl-opts">
         <label className="field nl-wide">Job description<input value={l.name} required placeholder="e.g. Spiral binding, 3 books" onChange={(e) => update({ name: e.target.value })} /></label>
         <label className="field">Quantity<input type="number" min="1" required value={l.qty} onChange={(e) => update({ qty: e.target.value })} /></label>
@@ -84,7 +92,7 @@ export default function NewOrder() {
     const id = createWalkInOrder({
       customer: c, files, method, payment: pay, advance, payMethod, notes,
       lines: lines.map((l) => (l.type === 'custom' ? { custom: true, name: l.name.trim(), qty: +l.qty, price: +l.price, details: l.details.trim() }
-        : { pid: l.pid, sel: l.sel, qty: Math.max(product(l.pid).minQty, parseInt(l.qty, 10) || 0) })),
+        : { pid: l.pid, sel: l.sel, fields: l.fields, qty: normQty(product(l.pid), l.qty) })),
     });
     router.push(`/admin/order/${id}`);
   };

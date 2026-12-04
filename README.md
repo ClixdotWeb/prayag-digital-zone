@@ -33,6 +33,23 @@ Same URLs as the prototype, without the `#`. Old `/#/...` links redirect automat
 | Admin panel | `/admin/[tab]` (dashboard, orders, quotes, products, coupons, payments, customers, support, reports, messages, users, activity, settings) |
 | Admin order | `/admin/order/[id]` |
 | Production screen | `/production` |
+| Send files to print (customer, no login → token) | `/send`, `/send/[id]` |
+| Print queue (staff: tokens, New → Printing → Ready → Done) | `/print-queue` |
+
+## Send files to print (token flow)
+
+Customers send files from their phone at `/send` (no login, no prices), choose "I'm at the shop" or "Collect at [time]",
+and get a token (Print #12, starting from 1 each day). Staff work the queue at `/print-queue`: it checks for new jobs
+every 4 seconds and plays a chime, tags A3 Express jobs in amber, and asks for the final amount when a job is marked
+Done (saved with the job, never shown to the customer). "Add job manually" logs WhatsApp / pen drive / walk-in jobs.
+When a job is Ready, a WhatsApp button opens a chat to the customer with "Print #12 is ready" filled in.
+
+- Unlike the rest of the prototype, these jobs are stored **on the server** (`uploads/drop/`, git-ignored), so a
+  customer's phone and the shop computer see the same queue. Server code: `src/server/drop-server.js`, API: `src/app/api/drop/`.
+- The queue needs a staff key (it shows customer files and phone numbers): `PRINT_STAFF_KEY` in `.env.local`,
+  or `PRINT_ADMIN_KEY` if that is not set. Staff type it once per browser.
+- Accepted files: PDF, images, Word, Excel, PowerPoint, CDR, AI, PSD, EPS, ZIP; up to 50 MB each, 20 per job.
+  Files uploaded but never sent are deleted after 24 hours.
 
 ## Structure
 

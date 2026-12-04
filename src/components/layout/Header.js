@@ -73,15 +73,24 @@ export default function Header() {
   const link = (href, label, key) => <Link key={href + label} href={href} className={`pf-link${seg === key ? ' active' : ''}`}>{label}</Link>;
   const customer = role === 'customer';
   let nav;
-  if (role === 'admin') nav = [link('/admin/dashboard', 'Admin panel', 'admin'), link('/', 'View website', '')];
-  else if (role === 'production') nav = [link('/production', 'Job queue', 'production')];
+  if (role === 'admin') nav = [link('/admin/dashboard', 'Admin panel', 'admin'), link('/print-queue', 'Print queue', 'print-queue'), link('/', 'View website', '')];
+  else if (role === 'production') nav = [link('/production', 'Job queue', 'production'), link('/print-queue', 'Print queue', 'print-queue')];
   else nav = [
     link('/', 'Home', undefined),
     <div key="products" className={`pf-drop${seg === 'products' || seg === 'product' ? ' active' : ''}${prodOpen ? ' sub-open' : ''}`}>
       <Link href="/products" className="pf-link" aria-expanded={prodOpen} onClick={(e) => { if (window.matchMedia('(max-width: 980px)').matches) { e.preventDefault(); setProdOpen((o) => !o); } }}>Products <svg className="pf-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></Link>
-      <div className="pf-menu">
+      <div className="pf-menu"><div className="pf-menu-scroll">
         {CATEGORIES.map((c) => {
+          // Service pages (Book Binding) link to their own page instead of a product list.
+          if (c.href) return (
+            <Link key={c.id} href={c.href} className="pf-mi">
+              <span className="pf-mi-img"><Photo id={c.photo} alt={c.name} /></span>
+              <span className="pf-mi-txt"><b>{c.name}</b><small>Service · enquire or visit</small></span>
+              <Icon name="arrow" className="ico pf-mi-arrow" />
+            </Link>
+          );
           const ps = allProducts().filter((p) => inCat(p, c.id));
+          if (!ps.length) return null;
           return (
             <Link key={c.id} href={`/products?cat=${c.id}`} className="pf-mi">
               <span className="pf-mi-img"><Photo id={ps[0].id} alt={c.name} /></span>
@@ -91,9 +100,9 @@ export default function Header() {
           );
         })}
         <Link href="/products" className="pf-mi-all">View all <Icon name="arrow" className="ico" /></Link>
-      </div>
+      </div></div>
     </div>,
-    link('/print', 'Print now', 'print'), link('/samples', 'Samples', 'samples'), link('/page/about', 'About', 'page'),
+    link('/print', 'Print now', 'print'), link('/send', 'Send files', 'send'), link('/samples', 'Samples', 'samples'), link('/page/about', 'About', 'page'),
     <div key="sl" className="pf-sm-links">
       <Link href="/products"><Icon name="search" /> Search products</Link>
       <Link href="/wishlist"><HeartIcon className="ico" size={undefined} /> Wishlist{ready && S.wishlist.length > 0 && <span className="badge">{S.wishlist.length}</span>}</Link>
