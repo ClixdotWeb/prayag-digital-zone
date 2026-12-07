@@ -32,7 +32,7 @@ function Quote() {
   return (
     <div className="page"><div className="card qsimple">
       {done ? <>
-        <h1>Thank you!</h1><p>Your request <strong>{done}</strong> has been received. We&apos;ll send the quotation by email and WhatsApp, and you can accept it online from your account.</p><Link className="btn" href="/">Back to home</Link>
+        <h1>Thank you!</h1><p>Your request <strong>{done}</strong> has been received. We&apos;ll call or WhatsApp you with the price, usually within a working day.</p><Link className="btn" href="/">Back to home</Link>
       </> : <>
         <h1>Request a quotation</h1>
         <p className="muted">For bulk orders, special sizes, services priced on request or anything not on the website. We usually reply within a working day.</p>

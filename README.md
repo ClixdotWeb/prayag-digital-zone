@@ -1,6 +1,6 @@
 # BRD / Prayag Digital Zone — Next.js website
 
-The whole printing website (customer site, admin panel and production screen), migrated from the plain HTML/JS prototype
+The whole printing website (customer site and admin panel), migrated from the plain HTML/JS prototype
 in `../public` to **Next.js 16 (App Router)**. The design and behaviour are the same as the prototype.
 
 ## Run
@@ -32,7 +32,6 @@ Same URLs as the prototype, without the `#`. Old `/#/...` links redirect automat
 | About and info pages | `/page/[slug]` (about, services, contact, faq, privacy, terms, refund, blog, careers) |
 | Admin panel | `/admin/[tab]` (dashboard, orders, quotes, products, coupons, payments, customers, support, reports, messages, users, activity, settings) |
 | Admin order | `/admin/order/[id]` |
-| Production screen | `/production` |
 | Send files to print (customer, no login → token) | `/send`, `/send/[id]` |
 | Print queue (staff: tokens, New → Printing → Ready → Done) | `/print-queue` |
 
@@ -80,13 +79,13 @@ the pages and components do not need to change. Payments (Razorpay), email/SMS/W
 ## Admin panel
 
 - Layout: grouped sidebar (collapsible; drawer on tablets and phones), top bar with global search (order no, customer name, phone), **New order** for walk-in customers, and the **View as** role menu.
-- Every count and money figure is defined once in `src/lib/metrics.js` (tested in `tests/metrics.test.mjs`) and used by the Dashboard, Reports, Orders filters, sidebar badges and Production screen:
-  - **Jobs in production** = status Design approved → Quality check (3–6), the same on the dashboard and the production screen.
+- Every count and money figure is defined once in `src/lib/metrics.js` (tested in `tests/metrics.test.mjs`) and used by the Dashboard, Orders filters and sidebar badges:
+  - **Jobs in production** = status Design approved → Quality check (3–6), the same on the dashboard and the Orders list (moved on from the order page).
   - **Open orders** = not cancelled and not shipped (0–7). **Late** = open and past its due date.
   - **Revenue received** = payments dated in the period minus refunds dated in the period (by payment date, not order date).
   - **Balance outstanding** = order total minus paid, for orders that are not cancelled.
 - List filters live in the URL (`/admin/orders?status=late&pay=balance&from=2026-11-01`), so dashboard cards link straight to the matching list and CSV export downloads exactly the filtered rows.
-- Roles (`src/lib/roles.js`): Owner — everything; Front office — orders, walk-in orders, quotations, customers, support; Accounts — payments, refunds, invoices, reports, customers; Production — production screen only, no prices or contact details.
+- Roles (`src/lib/roles.js`): Owner — everything; Front office — orders, walk-in orders, customers, support, notifications; Accounts — dashboard figures, payments, refunds, invoices, customers; Production — dashboard and orders (moves jobs on the print floor: operator, machine, next step), no prices or contact details.
 - **Reset demo data** is in Admin → Settings & banners and needs RESET typed to confirm.
 
 ## Before going live

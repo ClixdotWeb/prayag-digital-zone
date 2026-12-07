@@ -8,16 +8,20 @@ import { useApp } from '@/context/StoreProvider';
 import * as T from '@/components/admin/AdminTabs';
 import PrintRates from '@/components/admin/PrintRates';
 import NewOrder from '@/components/admin/NewOrder';
-import { PageHead } from '@/components/admin/ui';
+import Tutorials from '@/components/admin/Tutorials';
+import { PageHead, HowTo } from '@/components/admin/ui';
 import { canOpen, getRole, STAFF_ROLES } from '@/lib/roles';
 
 const VIEWS = {
-  dashboard: ['Dashboard', T.Dashboard], reports: ['Reports', T.Reports],
-  orders: ['Orders', T.Orders], quotes: ['Quotations', T.Quotes], payments: ['Payments', T.Payments], coupons: ['Coupons', T.Coupons], customers: ['Customers', T.Customers],
+  dashboard: ['Dashboard', T.Dashboard], // Reports is part of the dashboard now (/admin/reports redirects, next.config.mjs)
+  orders: ['Orders', T.Orders], payments: ['Payments', T.Payments],
+  offers: ['Offers', T.Coupons], // was "Coupons" (/admin/coupons redirects here)
+  customers: ['Customers', T.Customers],
   products: ['Products & pricing', T.Products], 'print-rates': ['Print rates', PrintRates],
-  support: ['Support', T.Support], messages: ['Messages', T.Messages],
-  users: ['Staff & roles', T.Users], activity: ['Activity log', T.Activity], settings: ['Settings & banners', T.Settings],
+  support: ['Support', T.Support], notifications: ['Notifications', T.Messages], // was "Messages" (/admin/messages redirects here)
+  activity: ['Activity log', T.Activity], settings: ['Settings', T.Settings],
   'new-order': ['New order', NewOrder],
+  help: ['Help & tutorials', Tutorials],
 };
 
 export default function Admin({ params }) {
@@ -29,7 +33,7 @@ export default function Admin({ params }) {
   const known = tab === 'order' ? slug.length === 2 : !!VIEWS[tab] && (slug?.length || 0) <= 1;
   const title = !known ? 'Page not found' : tab === 'order' ? `Order ${arg}` : VIEWS[tab][0];
   useEffect(() => { document.title = `${title} · PRAYAG Admin`; });
-  const home = <Link className="btn btn-sm" href={STAFF_ROLES[role].home}>Go to {role === 'production' ? 'production screen' : 'dashboard'}</Link>;
+  const home = <Link className="btn btn-sm" href={STAFF_ROLES[role].home}>Go to dashboard</Link>;
 
   if (!known) return <>
     <PageHead title="Page not found" />
@@ -42,5 +46,5 @@ export default function Admin({ params }) {
   </>;
   if (tab === 'order') return <T.OrderDetail key={arg} id={arg} />;
   const View = VIEWS[tab][1];
-  return <><PageHead title={title} /><View /></>;
+  return <><PageHead title={title}><HowTo page={tab} /></PageHead><View /></>;
 }

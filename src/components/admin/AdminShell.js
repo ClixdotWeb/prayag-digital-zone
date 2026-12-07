@@ -16,13 +16,14 @@ const P = {
   orders: 'M6 2h12v20l-3-2-3 2-3-2-3 2V2Zm3 6h6m-6 4h6m-6 4h4',
   quotes: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M8 13h8m-8 4h5',
   payments: 'M2 6h20v12H2V6Zm0 4h20M6 15h4',
-  coupons: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8ZM7 7h.01',
+  offers: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8ZM7 7h.01',
   customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   products: 'M21 8 12 3 3 8v8l9 5 9-5V8Zm-9 5L3 8m9 5 9-5m-9 5v8',
   'print-rates': 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6v-8Z',
   support: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-6a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.9 4.9l4.3 4.3m5.6 5.6 4.3 4.3m0-14.2-4.3 4.3m-5.6 5.6-4.3 4.3',
-  messages: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z',
+  notifications: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   users: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm-2-13.5v7l6-3.5-6-3.5Z',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z',
   menu: 'M3 6h18M3 12h18M3 18h18', close: 'M18 6 6 18M6 6l12 12', search: 'm21 21-4.3-4.3M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z',
@@ -33,13 +34,14 @@ export const AIcon = ({ name, size = 18 }) => (
 );
 
 export const NAV = [
-  ['Overview', [['dashboard', 'Dashboard'], ['reports', 'Reports']]],
-  ['Sales', [['orders', 'Orders'], ['quotes', 'Quotations'], ['payments', 'Payments'], ['coupons', 'Coupons'], ['customers', 'Customers']]],
+  ['Overview', [['dashboard', 'Dashboard']]],
+  ['Sales', [['orders', 'Orders'], ['payments', 'Payments'], ['offers', 'Offers'], ['customers', 'Customers']]],
   ['Catalogue', [['products', 'Products & pricing'], ['print-rates', 'Print rates']]],
-  ['Communication', [['support', 'Support'], ['messages', 'Messages']]],
-  ['System', [['users', 'Staff & roles'], ['activity', 'Activity log'], ['settings', 'Settings & banners']]],
+  ['Communication', [['support', 'Support'], ['notifications', 'Notifications']]],
+  ['System', [['activity', 'Activity log'], ['settings', 'Settings']]],
+  ['Help', [['help', 'Help & tutorials']]],
 ];
-const BADGE_HINT = { orders: 'artwork to check', quotes: 'new quotes', support: 'open tickets' };
+const BADGE_HINT = { orders: 'artwork to check', support: 'open tickets' };
 const SIDE_KEY = 'prayag-admin-sidebar';
 
 /* ---------- Global search: order no, customer name, phone ---------- */
@@ -60,8 +62,6 @@ function GlobalSearch({ S }) {
   if (t.length >= 2) {
     if (canOpen('order')) [...S.orders].sort((a, b) => b.createdAt - a.createdAt).filter((o) => hit(o.id, o.customer.name, o.customer.phone)).slice(0, 6)
       .forEach((o) => res.push({ href: `/admin/order/${o.id}`, title: `${o.id} · ${o.customer.name}`, sub: `Order · ${fmtDate(o.createdAt)}` }));
-    if (canOpen('quotes')) S.quotes.filter((x) => hit(x.id, x.name, x.phone)).slice(0, 3)
-      .forEach((x) => res.push({ href: `/admin/quotes?q=${encodeURIComponent(x.id)}`, title: `${x.id} · ${x.name}`, sub: `Quotation · ${x.product}` }));
     if (canOpen('customers')) customerList(S.orders).filter((c) => hit(c.name, c.phone, c.email)).slice(0, 3)
       .forEach((c) => res.push({ href: `/admin/orders?status=all&q=${encodeURIComponent(c.phone || c.name)}`, title: c.name, sub: `Customer · ${c.orders} order${c.orders === 1 ? '' : 's'}` }));
   }
@@ -69,7 +69,7 @@ function GlobalSearch({ S }) {
   return (
     <div className="adm-gs" ref={box} role="search">
       <AIcon name="search" />
-      <input type="search" value={q} placeholder="Order no, customer name, phone…" aria-label="Search orders, customers and quotations"
+      <input type="search" value={q} placeholder="Order no, customer name, phone…" aria-label="Search orders and customers"
         role="combobox" aria-expanded={open && t.length >= 2} aria-controls="adm-gs-list" aria-autocomplete="list"
         onChange={(e) => { setQ(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
@@ -82,7 +82,7 @@ function GlobalSearch({ S }) {
         <ul className="adm-gs-list" id="adm-gs-list" role="listbox">
           {res.length ? res.map((r, i) => (
             <li key={r.href} role="option" aria-selected={i === hi}><button type="button" className={i === hi ? 'on' : ''} onMouseEnter={() => setHi(i)} onClick={() => go(r.href)}><b>{r.title}</b><small>{r.sub}</small></button></li>
-          )) : <li className="adm-gs-none">No orders, customers or quotations match “{q.trim()}”.</li>}
+          )) : <li className="adm-gs-none">No orders or customers match “{q.trim()}”.</li>}
         </ul>
       )}
     </div>
@@ -133,8 +133,6 @@ export default function AdminShell({ children }) {
               })}
             </div>
           )) : <p className="small muted adm-noaccess-side">No admin pages for {STAFF_ROLES[role].label}.</p>}
-          {can('production') && <div className="adm-group"><div className="adm-group-l">Floor</div>
-            <Link href="/production" className="adm-link" title={collapsed ? 'Production screen' : undefined}><AIcon name="print-rates" /><span className="adm-link-l">Production screen</span></Link></div>}
         </nav>
         <div className="adm-side-foot">
           <Link href="/" className="adm-link" title={collapsed ? 'View website' : undefined}><AIcon name="site" /><span className="adm-link-l">View website</span></Link>
@@ -148,7 +146,8 @@ export default function AdminShell({ children }) {
         <header className="adm-top">
           <button type="button" className="adm-burger" aria-label="Open menu" aria-expanded={drawer} aria-controls="adm-side" onClick={() => setDrawer(true)}><AIcon name="menu" size={22} /></button>
           {canOpen('order') ? <GlobalSearch S={S} /> : <span className="adm-gs-spacer" />}
-          {can('editOrders') && canOpen('new-order') && <Link href="/admin/new-order" className="btn btn-primary adm-new"><AIcon name="plus" /><span>New order</span></Link>}
+          {/* "New order" (walk-in / phone orders) only on the Orders page */}
+          {tab === 'orders' && can('editOrders') && canOpen('new-order') && <Link href="/admin/new-order" className="btn btn-primary adm-new"><AIcon name="plus" /><span>New order</span></Link>}
           <RoleMenu />
         </header>
         <div className="adm-content"><Suspense fallback={null}>{children}</Suspense></div>

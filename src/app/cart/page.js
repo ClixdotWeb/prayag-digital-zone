@@ -56,11 +56,11 @@ export default function Cart() {
         </div>
         <div className="card price-box"><h2>Summary</h2>
           <div className="kv"><span>Products</span><span>{inr(t.sub)}</span></div>
-          {t.disc > 0 && <div className="kv"><span>Coupon {t.coupon}</span><span>− {inr(t.disc)}</span></div>}
+          {t.disc > 0 && <div className="kv"><span>Offer {t.coupon}</span><span>− {inr(t.disc)}</span></div>}
           <div className="kv"><span>GST {S.settings.gstPct}%</span><span>{inr(t.gst)}</span></div>
           <div className="kv"><span>Delivery (standard)</span><span>{t.delivery ? inr(t.delivery) : 'Free'}</span></div>
           <div className="kv total"><span>Total</span><span>{inr(t.total)}</span></div>
-          <div className="row" style={{ marginTop: 12 }}><input id="couponIn" ref={coupon} placeholder="Coupon code" defaultValue={S.coupon} style={{ flex: 1 }} /><button onClick={() => applyCoupon(coupon.current.value)}>Apply</button></div>
+          <div className="row" style={{ marginTop: 12 }}><input id="couponIn" ref={coupon} placeholder="Offer code" defaultValue={S.coupon} style={{ flex: 1 }} /><button onClick={() => applyCoupon(coupon.current.value)}>Apply</button></div>
           {t.couponMsg ? <div className="small" style={{ color: 'var(--bad)' }}>{t.couponMsg}</div> : <div className="small muted">Try WELCOME10</div>}
           <p className="small muted">Free standard delivery above {inr(S.settings.freeAbove, 0)}.</p>
           <Link className="btn btn-primary" href="/checkout" style={{ width: '100%', justifyContent: 'center' }} hidden={!S.cart.length}>Checkout</Link>

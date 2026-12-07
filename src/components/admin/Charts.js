@@ -69,3 +69,39 @@ export function BarList({ rows, fmt = (v) => v, empty, head = ['Item', 'Value'] 
     <TableView head={head} rows={rows.map((r) => [r.label, fmt(r.value)])} />
   </>;
 }
+
+/**
+ * Columns for categories (statuses, products, customers) in the same style as the day ColumnChart.
+ * rows: [{ label, short?, value, href? }] — short is shown under the column, label in the tooltip and table.
+ */
+export function CategoryColumns({ rows, fmt = (v) => v, money, head = ['Item', 'Value'], empty }) {
+  const max = Math.max(0, ...rows.map((r) => r.value));
+  if (!rows.length || max <= 0) return <div className="chart-empty">{empty}</div>;
+  const top = money ? niceMax(max) : Math.max(2, Math.ceil(max / 2) * 2); // counts: an even whole number, so the middle line is whole too
+  const ax = (v) => (money ? `₹${compact(v)}` : String(Math.round(v)));
+  // 36px label row at the bottom + 18px headroom at the top (the plot's padding), so grid lines match the bars exactly
+  const atc = (f) => `calc(36px + (100% - 54px) * ${f})`;
+  const peak = rows.findIndex((r) => r.value === max);
+  return <>
+    <div className="cc cc-cat" role="group" aria-label={`Column chart, highest ${fmt(max)}: ${rows[peak].label}`}>
+      <div className="cc-axis" aria-hidden="true">{[1, 0.5, 0].map((f) => <span key={f} style={{ bottom: atc(f) }}>{ax(top * f)}</span>)}</div>
+      <div className="cc-plot">
+        <i className="cc-grid" style={{ bottom: atc(0.5) }} /><i className="cc-grid" style={{ bottom: atc(1) }} />
+        {rows.map((r, i) => {
+          const inner = <>
+            <div className="cc-bar-wrap">
+              {/* value label sits on top of the bar (absolute), so it never shortens the bar */}
+              <i className="cc-bar" style={{ height: `${(r.value / top) * 100}%` }}>{r.value > 0 && <b className="cc-val">{money ? ax(r.value) : r.value}</b>}</i>
+            </div>
+            <span className="cc-x" aria-hidden="true">{r.short || r.label}</span>
+            <span className="cc-tip" role="tooltip"><b>{fmt(r.value)}</b>{r.label}</span>
+          </>;
+          return r.href
+            ? <Link key={r.label} href={r.href} className="cc-col" aria-label={`${r.label}: ${fmt(r.value)}`}>{inner}</Link>
+            : <div key={r.label} className="cc-col" tabIndex={0} aria-label={`${r.label}: ${fmt(r.value)}`}>{inner}</div>;
+        })}
+      </div>
+    </div>
+    <TableView head={head} rows={rows.map((r) => [r.label, fmt(r.value)])} />
+  </>;
+}

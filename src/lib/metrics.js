@@ -125,10 +125,14 @@ export function kpis(S, p, now = Date.now()) {
   };
 }
 
-/** Change vs previous period: { diff, pct (null when prev is 0), dir: 'up'|'down'|'flat' }. */
-export function change(value, prev) {
+/**
+ * Change vs previous period: { diff, pct, dir: 'up'|'down'|'flat' }.
+ * pct is null when the previous value is below minBase (default: only when it is 0), so a small base shows the
+ * plain difference ("+2 vs yesterday") instead of a misleading percentage ("200%").
+ */
+export function change(value, prev, minBase = 1) {
   const diff = r2(value - prev);
-  return { diff, pct: prev ? Math.round((diff / prev) * 100) : null, dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat' };
+  return { diff, pct: prev && Math.abs(prev) >= minBase ? Math.round((diff / prev) * 100) : null, dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat' };
 }
 
 /** Sidebar badges: things waiting for someone. */
@@ -206,4 +210,75 @@ export function needsAction(S, now = Date.now()) {
     r.urgency = r.due < now ? 0 : r.due < today1 ? 1 : 2; // 0 late, 1 due today, 2 later
   }
   return rows.sort((a, b) => a.urgency - b.urgency || a.due - b.due);
+}
+
+/* =====================================================================
+   Dashboard helpers (production snapshot, small charts, Print Now, enquiries)
+   ===================================================================== */
+/** The production steps shown on the dashboard: Artwork checked → Packed (status 2–7). */
+export const PROD_STEPS = [ST.ARTWORK_OK, ST.APPROVED, ST.PRINTING, ST.FINISHING, ST.QC, ST.PACKED];
+
+/** Open orders due today and due tomorrow (late ones are in "Late orders" / "Needs action"). */
+export function dueSoon(orders, now = Date.now()) {
+  const t0 = startOfDay(now), t1 = addDays(t0, 1), t2 = addDays(t0, 2);
+  const open = orders.filter((o) => isOpen(o) && o.due >= now);
+  const by = (a, b) => open.filter((o) => o.due >= a && o.due < b).sort((x, y) => x.due - y.due);
+  return { today: by(t0, t1), tomorrow: by(t1, t2) };
+}
+
+/** Jobs on the print floor right now (design approved → quality check) per machine, in the machine list's order. */
+export function machineLoad(orders, machines) {
+  const prod = orders.filter(isInProduction);
+  const rows = machines.map((name) => ({ name, jobs: countBy(prod, (o) => o.machine === name) }));
+  const unassigned = countBy(prod, (o) => !o.machine || !machines.includes(o.machine));
+  return { rows, unassigned };
+}
+
+/** Orders from the last `days` days by where they stand now, in four groups (dashboard chart). */
+export const STATUS_NOW = [
+  ['Artwork & approval', 'artwork', (o) => isArtworkToCheck(o) || isAwaitingApproval(o)],
+  ['In production', 'production', isInProduction],
+  ['Ready', 'ready', isReadyToShip],
+  ['Delivered', 'shipped', (o) => !o.cancelled && o.status >= ST.SHIPPED],
+];
+export function ordersByStatusNow(orders, now = Date.now(), days = 30) {
+  const since = addDays(startOfDay(now), -(days - 1));
+  const list = orders.filter((o) => o.createdAt >= since);
+  return STATUS_NOW.map(([label, key, test]) => ({ label, key, value: countBy(list, test) }));
+}
+
+/** This calendar month so far, as a period (for "Top products this month"). */
+export function monthPeriod(now = Date.now()) {
+  const d = new Date(now);
+  return period('custom', dayKey(new Date(d.getFullYear(), d.getMonth(), 1).getTime()), dayKey(now), now);
+}
+
+/**
+ * Print Now (send files / print queue) summary for the dashboard. jobs come from the print-queue API;
+ * a job's `day` is the shop day ("YYYY-MM-DD"), `amount` is in paise (entered when it is marked Done).
+ */
+export function printSummary(jobs, now = Date.now()) {
+  const today = dayKey(now), yesterday = dayKey(addDays(startOfDay(now), -1));
+  const todays = jobs.filter((j) => j.day === today);
+  const order = { new: 0, printing: 1, ready: 2, done: 3 };
+  return {
+    today: todays.length,
+    yesterday: jobs.filter((j) => j.day === yesterday).length,
+    open: countBy(jobs, (j) => j.status !== 'done'),
+    a3Today: countBy(todays, (j) => j.a3),
+    amountToday: r2(sumOf(jobs.filter((j) => j.status === 'done' && j.doneAt && dayKey(j.doneAt) === today), (j) => (j.amount || 0) / 100)),
+    list: [...todays].sort((a, b) => order[a.status] - order[b.status] || b.token - a.token),
+  };
+}
+
+/* ---------- WhatsApp / walk-in service enquiries (thesis, record book, design / DTP, book binding…) ---------- */
+export const ENQUIRY_STATUSES = [['new', 'New'], ['progress', 'In progress'], ['correction', 'Sent for correction'], ['done', 'Done']];
+export const ENQUIRY_SERVICES = ['Thesis', 'Record book', 'Log book', 'Design / DTP', 'Book binding', 'Other'];
+export const ENQUIRY_SOURCES = ['WhatsApp', 'Walk-in', 'Phone'];
+export const isOpenEnquiry = (e) => e.status !== 'done';
+/** Open enquiries, soonest expected date first (no date last), then newest. */
+export function openEnquiries(S, now = Date.now()) {
+  return (S.enquiries || []).filter(isOpenEnquiry)
+    .map((e) => ({ ...e, late: !!e.expected && parseDay(e.expected) < startOfDay(now) }))
+    .sort((a, b) => (a.expected ? parseDay(a.expected) : Infinity) - (b.expected ? parseDay(b.expected) : Infinity) || b.at - a.at);
 }

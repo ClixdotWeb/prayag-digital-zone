@@ -111,3 +111,53 @@ test('customer list merges by email, falls back to phone for walk-ins', () => {
   assert.equal(list.find((c) => c.key === 'a@x').orders, 2);
   assert.equal(list.find((c) => c.name === 'Walk-in').balance, 800);
 });
+
+/* ---------- Dashboard additions ---------- */
+test('change: a small previous value gives the plain difference, not a percentage', () => {
+  assert.equal(M.change(3, 1, 10).pct, null);          // "+2 vs yesterday", not "200%"
+  assert.equal(M.change(3, 1, 10).diff, 2);
+  assert.equal(M.change(30, 20, 10).pct, 50);          // base large enough → percentage
+  assert.equal(M.change(3, 1).pct, 200);               // default minBase keeps the old behaviour
+});
+
+test('dashboard: due today / tomorrow, machine load, orders by status now', () => {
+  const now = new Date(2026, 11, 5, 12).getTime();
+  const D = M.DAY_MS;
+  const o = (id, status, due, machine) => ({ id, status, due, machine, createdAt: now - D, cancelled: false, items: [], customer: {}, totals: { total: 0 }, paid: 0 });
+  const orders = [o('A', 4, now + 3600e3, 'Cutting'), o('B', 5, now + D, 'Cutting'), o('C', 2, now + 5 * D), o('D', 9, now - D), o('E', 6, now + 2 * D, 'Old demo machine')];
+  const due = M.dueSoon(orders, now);
+  assert.deepEqual(due.today.map((x) => x.id), ['A']);
+  assert.deepEqual(due.tomorrow.map((x) => x.id), ['B']);
+  const load = M.machineLoad(orders, ['Cutting', 'Lamination']);
+  assert.deepEqual(load.rows, [{ name: 'Cutting', jobs: 2 }, { name: 'Lamination', jobs: 0 }]);
+  assert.equal(load.unassigned, 1);
+  assert.deepEqual(M.ordersByStatusNow(orders, now).map((s) => [s.label, s.value]),
+    [['Artwork & approval', 1], ['In production', 3], ['Ready', 0], ['Delivered', 1]]);
+});
+
+test('dashboard: Print Now summary counts today, yesterday, A3 Express and today\'s amount', () => {
+  const now = new Date(2026, 11, 5, 12).getTime();
+  const today = M.dayKey(now), yday = M.dayKey(now - M.DAY_MS);
+  const jobs = [
+    { id: 1, token: 1, day: today, status: 'done', a3: true, amount: 12000, doneAt: now - 3600e3 },
+    { id: 2, token: 2, day: today, status: 'new', a3: false },
+    { id: 3, token: 7, day: yday, status: 'done', a3: false, amount: 5000, doneAt: now - M.DAY_MS },
+  ];
+  const s = M.printSummary(jobs, now);
+  assert.equal(s.today, 2); assert.equal(s.yesterday, 1); assert.equal(s.a3Today, 1); assert.equal(s.open, 1);
+  assert.equal(s.amountToday, 120);            // paise → ₹, today's Done jobs only
+  assert.deepEqual(s.list.map((j) => j.id), [2, 1]); // open first
+});
+
+test('dashboard: open enquiries, soonest expected date first, overdue flagged', () => {
+  const now = new Date(2026, 11, 5, 12).getTime();
+  const S = { enquiries: [
+    { id: 'E-1', status: 'done', expected: '2026-12-01', at: 1 },
+    { id: 'E-2', status: 'new', expected: '', at: 5 },
+    { id: 'E-3', status: 'progress', expected: '2026-12-07', at: 2 },
+    { id: 'E-4', status: 'correction', expected: '2026-12-03', at: 3 },
+  ] };
+  const list = M.openEnquiries(S, now);
+  assert.deepEqual(list.map((e) => e.id), ['E-4', 'E-3', 'E-2']);
+  assert.deepEqual(list.map((e) => e.late), [true, false, false]);
+});

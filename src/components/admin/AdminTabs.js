@@ -3,25 +3,29 @@
 // so Dashboard, Reports, Orders and Production always agree. Role checks (lib/roles.js) hide what a role may not use.
 import Link from 'next/link';
 import { useState } from 'react';
-import { CATEGORIES, OPERATORS, STAGES } from '@/lib/data';
-import { allProducts, DEFAULT_TIERS, fmtDate, fmtDT, isChoice, money, priced, product as getProduct, startPrice, store } from '@/lib/core';
+import { CATEGORIES, MACHINES, OPERATORS, STAGES } from '@/lib/data';
+import { allProducts, DEFAULT_TIERS, fmtDate, fmtDT, inr, isChoice, money, priced, product as getProduct, startPrice, store } from '@/lib/core';
 import { openLabel } from '@/lib/session';
 import {
-  acceptQuote, adminMarkPaid, adminNext, adminRecordPayment, adminSetStatus, cancelOrder, createCoupon, deleteCoupon, downloadCsv, editProduct, exportCsv,
-  recordRefund, replyTicket, resetAll, saveSettings, sendQuotation, shipOrder,
+  adminMarkPaid, prodNext, prodUpdate, adminNext, adminRecordPayment, adminSetStatus, cancelOrder, createCoupon, deleteCoupon, downloadCsv, editProduct, exportCsv,
+  recordRefund, replyTicket, resetAll, saveSettings, shipOrder,
 } from '@/lib/actions';
 import {
   balanceOf, customerList, isLate, isNewQuote, isOpenTicket, kpis, needsAction, ORDER_QUEUES, ordersByStatus, ordersPlaced, pipeline, refundedOf,
-  replyDue, revenueBetween, balanceOutstanding, revenueByDay, topItems,
+  replyDue, revenueBetween, balanceOutstanding, revenueByDay, topItems, period,
 } from '@/lib/metrics';
 import { can, canOpen, STAFF_ROLES } from '@/lib/roles';
 import { StatusPill, Timeline } from '@/components/ui/Status';
+import Icon from '@/components/ui/Icon';
 import { FileCard, ItemFiles } from '@/components/ui/Files';
 import NotFoundCard from '@/components/shop/NotFound';
 import OrderTable, { DueCell } from './OrderTable';
 import PrintJob, { isPrintJob } from './PrintJob';
-import { BarList, ColumnChart } from './Charts';
-import { DataList, Empty, Kpi, PageHead, RangePicker, rangeQuery, TypeToConfirm, useRange } from './ui';
+import { BarList, CategoryColumns, ColumnChart } from './Charts';
+import { Enquiries, PrintNowPanel, ProductionSnapshot } from './DashboardParts';
+import { dashboardData, usePrintQueue } from '@/lib/dashboard-data';
+import DateField from '@/components/ui/DateField';
+import { DataList, Empty, HowTo, Kpi, PageHead, RangePicker, rangeQuery, TypeToConfirm, useRange } from './ui';
 
 const S = () => store.S;
 /** Orders that are not cancelled (kept for older imports). */
@@ -29,6 +33,7 @@ export const live = () => S().orders.filter((o) => !o.cancelled);
 const formData = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)); };
 const num = (n) => Number(n || 0).toLocaleString('en-IN');
 const shortDay = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const rs = (n) => inr(n, 0); // whole rupees on the dashboard: ₹1,00,000
 
 /* =====================================================================
    Dashboard
@@ -39,114 +44,168 @@ function NextAction({ r }) {
     case 'artwork': return can('editOrders') && <button type="button" className="btn-sm btn-primary" onClick={() => adminNext(r.id)}>Artwork OK → send proof</button>;
     case 'approval': return can('editOrders') && <button type="button" className="btn-sm" onClick={() => adminNext(r.id)}>Customer approved</button>;
     case 'ready': return can('editOrders') && <Link className="btn btn-sm" href={`/admin/order/${r.id}#ship`}>Ship…</Link>;
-    case 'balance': return can('takePayment') && <button type="button" className="btn-sm" onClick={() => adminRecordPayment(r.id)}>Record {money(r.amount)}</button>;
-    case 'quote': return <Link className="btn btn-sm" href={`/admin/quotes?q=${r.id}`}>Send quote</Link>;
+    // Amount shown only to money roles; Front office can still record the payment.
+    case 'balance': return can('takePayment') && <button type="button" className="btn-sm" onClick={() => adminRecordPayment(r.id)}>{can('finance') ? `Record ${money(r.amount)}` : 'Record payment'}</button>;
     case 'ticket': return <Link className="btn btn-sm" href={`/admin/support?q=${r.id}`}>Reply</Link>;
     default: return null;
   }
 }
-const visibleFor = (r) => (r.kind === 'quote' ? canOpen('quotes') : r.kind === 'ticket' ? canOpen('support') : r.kind === 'balance' ? (can('takePayment') || can('finance')) : canOpen('order'));
+// Quote requests are not on the dashboard any more (they arrive in Admin → Notifications).
+const visibleFor = (r) => (r.kind === 'quote' ? false : r.kind === 'ticket' ? canOpen('support') : r.kind === 'balance' ? (can('takePayment') || can('finance')) : canOpen('order'));
 
-function NeedsAction() {
-  const [all, setAll] = useState(false);
-  const rows = needsAction(S()).filter(visibleFor);
-  const shown = all ? rows : rows.slice(0, 6);
+/** Needs action as a bar graph: one bar per kind of task (late part in red), each opening its list.
+ *  The full list with its action buttons is behind "Show list". */
+const NA_KINDS = [
+  ['artwork', 'Artwork to check', '/admin/orders?status=artwork'],
+  ['approval', 'Awaiting approval', '/admin/orders?status=approval'],
+  ['ready', 'Ready to ship', '/admin/orders?status=ready'],
+  ['balance', 'Balance due', '/admin/orders?status=balance'],
+  ['ticket', 'Open tickets', '/admin/support'],
+];
+function NeedsAction({ list }) {
+  const [open, setOpen] = useState(false);
+  const rows = list.filter(visibleFor);
+  const late = rows.filter((r) => r.urgency === 0).length;
+  const bars = NA_KINDS.map(([kind, label, href]) => {
+    const of = rows.filter((r) => r.kind === kind);
+    return { kind, label, href, total: of.length, late: of.filter((r) => r.urgency === 0).length, today: of.filter((r) => r.urgency === 1).length };
+  }).filter((x) => x.total);
+  const max = Math.max(1, ...bars.map((x) => x.total));
   return (
     <section className="card na">
-      <div className="card-h"><h2>Needs action <span className="badge">{rows.length}</span></h2><span className="small muted">Late first, then due today</span></div>
-      {!rows.length ? <Empty>All clear — nothing is waiting.</Empty> : <ul className="na-list">
-        {shown.map((r) => (
-          <li key={r.key} className={`na-row u${r.urgency}`}>
-            <span className={`na-when u${r.urgency}`}>{URGENCY[r.urgency] || shortDay(r.due)}</span>
-            <span className="na-what"><b>{r.label}</b>
-              <span className="small muted">{r.order || r.kind === 'balance' ? <Link href={`/admin/order/${r.id}`}>{r.id}</Link> : r.id} · {r.who}{r.order ? ` · due ${fmtDate(r.due)}` : ` · reply by ${fmtDT(r.due)}`}</span></span>
-            <span className="na-act"><NextAction r={r} /></span>
-          </li>
-        ))}
-      </ul>}
-      {rows.length > 6 && <button type="button" className="btn-sm na-more" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
+      <div className="card-h"><h2>Needs action <span className="badge">{rows.length}</span></h2>
+        {rows.length > 0 && <span className="na-legend small"><i className="late" /> Late {late}<i className="ok" /> On time {rows.length - late}</span>}</div>
+      {!rows.length ? <Empty>All clear — nothing is waiting.</Empty> : <>
+        <ul className="na-graph" aria-label="Tasks waiting, by type">{bars.map((x) => (
+          <li key={x.kind}>
+            <Link href={x.href} className="na-bar" aria-label={`${x.label}: ${x.total}, ${x.late} late`}>
+              <span className="na-bl">{x.label}</span>
+              <span className="na-track"><span className="na-fill" style={{ width: `${(x.total / max) * 100}%` }}>
+                {x.late > 0 && <i className="late" style={{ flex: x.late }} />}{x.total - x.late > 0 && <i className="ok" style={{ flex: x.total - x.late }} />}</span></span>
+              <span className="na-bv"><b>{x.total}</b>{x.late > 0 ? <small className="late">{x.late} late</small> : x.today > 0 ? <small className="today">{x.today} today</small> : null}</span>
+            </Link>
+          </li>))}
+        </ul>
+        <details className="na-details" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary>{open ? 'Hide list' : 'Show list'} <span className="muted">· with action buttons</span></summary>
+          <ul className="na-list">
+            {rows.map((r) => (
+              <li key={r.key} className={`na-row u${r.urgency}`}>
+                <span className={`na-when u${r.urgency}`}>{URGENCY[r.urgency] || shortDay(r.due)}</span>
+                <span className="na-what"><b>{r.label}</b>
+                  <span className="small muted">{r.order || r.kind === 'balance' ? <Link href={`/admin/order/${r.id}`}>{r.id}</Link> : r.id} · {r.who}{r.order ? ` · due ${fmtDate(r.due)}` : ` · reply by ${fmtDT(r.due)}`}</span></span>
+                <span className="na-act"><NextAction r={r} /></span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </>}
     </section>
   );
 }
 
-function Pipeline() {
-  const counts = pipeline(S().orders);
-  return (
-    <section className="card">
-      <div className="card-h"><h2>Production pipeline</h2><span className="small muted">Open orders by stage, right now</span></div>
-      <ol className="pipe">{counts.map((n, s) => (
-        <li key={s}><Link href={`/admin/orders?status=stage-${s}`} className={`pipe-step${n ? '' : ' zero'}${s >= 3 && s <= 6 ? ' prod' : ''}`}>
-          <b>{n}</b><span>{STAGES[s].name}</span></Link></li>
-      ))}</ol>
-      <p className="small muted">Highlighted steps (Design approved → Quality check) are the “Jobs in production” on the dashboard and production screen.</p>
-    </section>
-  );
-}
-
-function KpiGrid({ p, k, report }) {
+const STATUS_SHORT = { payment: 'Payment due', artwork: 'Artwork', production: 'Production', ready: 'Ready', shipped: 'Shipped', completed: 'Done', cancelled: 'Cancelled' };
+/** The dashboard graphs (formerly on Reports). Data comes from lib/dashboard-data.js; withCustomers adds Top customers.
+ *  Money (revenue, values, customers) only for can('finance'); other roles see Top products by number of orders. */
+function ChartsRow({ p, data, withCustomers }) {
+  const rev = data?.rev ?? revenueByDay(S().orders, p);
+  const status = data?.status ?? ordersByStatus(S().orders, p);
+  const top = data?.top ?? topItems(S().orders, p);
+  const custs = data?.custs ?? customerList(ordersPlaced(S().orders, p.start, p.end)).slice(0, 6);
   const fin = can('finance');
-  const rq = rangeQuery(p);
   const dq = `from=${p.from}&to=${p.to}`;
   return (
-    <div className="kpis">
-      <Kpi label="Orders placed" value={k.orders.value} prev={k.orders.prev} p={p} fmt={num} href={`/admin/orders?status=live&${dq}`} />
-      {fin && <Kpi label="Revenue received" value={k.revenue.value} prev={k.revenue.prev} p={p} fmt={money} href={`/admin/payments?${rq}`}
-        sub={k.revenue.refunded ? `after ${money(k.revenue.refunded)} refunds` : undefined} />}
-      {fin && report && <Kpi label="Order value (sales)" value={k.sales.value} prev={k.sales.prev} p={p} fmt={money} href={`/admin/orders?status=live&${dq}`} />}
-      {fin && report && <Kpi label="Average order" value={k.avgOrder.value} fmt={money} />}
-      {fin && <Kpi label="Balance outstanding" value={k.balance.value} fmt={money} href="/admin/orders?status=balance" sub={`${k.balance.count} order${k.balance.count === 1 ? '' : 's'} · right now`} />}
-      <Kpi label="Jobs in production" value={k.inProduction.value} fmt={num} href="/admin/orders?status=production" sub="Approved → quality check · right now" />
-      <Kpi label="Late orders" value={k.late.value} fmt={num} href="/admin/orders?status=late" tone={k.late.value ? 'alert' : ''} sub={`${k.late.today} more due today`} />
-      {report && <Kpi label="Cancelled" value={k.cancelled.value} fmt={num} href={`/admin/orders?status=cancelled&${dq}`} sub="placed in this period" />}
-      {canOpen('quotes') && <Kpi label="New quote requests" value={k.newQuotes.value} prev={k.newQuotes.prev} p={p} fmt={num} good="up" href="/admin/quotes?status=new" sub={`${k.newQuotes.waiting} waiting for a reply`} />}
-      {canOpen('support') && <Kpi label="Open tickets" value={k.tickets.value} fmt={num} href="/admin/support" tone={k.tickets.value ? 'warn' : ''} sub={`${k.tickets.raised} raised in this period`} />}
-    </div>
-  );
-}
-
-function ChartsRow({ p }) {
-  const rev = revenueByDay(S().orders, p);
-  const status = ordersByStatus(S().orders, p);
-  const top = topItems(S().orders, p);
-  const dq = `from=${p.from}&to=${p.to}`;
-  return (
-    <div className="adm-grid charts">
+    <div className={`adm-grid charts${withCustomers && fin ? ' charts3' : ''}`}>
       {can('finance') && <section className="card span2"><div className="card-h"><h2>Revenue received</h2><span className="small muted">Per day{p.days < 2 ? ', last 7 days' : ''} · payments minus refunds</span></div>
         <ColumnChart data={rev.map((d) => ({ value: d.value, label: rev.length > 10 ? shortDay(d.day) : new Date(d.day).toLocaleDateString('en-IN', { weekday: 'short' }), tip: fmtDate(d.day) }))}
           fmt={money} empty="No payments received in this period." /></section>}
-      <section className="card"><div className="card-h"><h2>Orders by status</h2><span className="small muted">Orders placed in this period</span></div>
-        <BarList rows={status.filter((s) => s.value || s.key !== 'cancelled').map((s) => ({ label: s.label, value: s.value, href: `/admin/orders?status=${s.key}&${dq}` }))}
-          fmt={num} head={['Status', 'Orders']} empty="No orders placed in this period." /></section>
-      <section className="card"><div className="card-h"><h2>Top products &amp; services</h2><span className="small muted">By order value, this period</span></div>
-        <BarList rows={top.map((t) => ({ label: t.name, value: t.sales, sub: `${t.orders} order${t.orders === 1 ? '' : 's'} · ${num(t.qty)} pcs` }))}
-          fmt={money} head={['Product / service', 'Sales']} empty="No sales in this period." /></section>
+      {withCustomers ? <>
+        {/* Dashboard: the same column style as Revenue received */}
+        <section className="card"><div className="card-h"><h2>Orders by status</h2><span className="small muted">Placed in this period</span></div>
+          <CategoryColumns rows={status.filter((x) => x.value > 0).map((x) => ({ label: x.label, short: STATUS_SHORT[x.key] || x.label, value: x.value, href: canOpen('orders') ? `/admin/orders?status=${x.key}&${dq}` : undefined }))}
+            fmt={num} head={['Status', 'Orders']} empty="No orders placed in this period." /></section>
+        <section className="card"><div className="card-h"><h2>Top products &amp; services</h2><span className="small muted">{fin ? 'By order value' : 'By orders'}, this period</span></div>
+          <CategoryColumns rows={top.map((t) => ({ label: t.name, value: fin ? t.sales : t.orders }))} money={fin}
+            fmt={fin ? money : num} head={fin ? ['Product / service', 'Sales'] : ['Product / service', 'Orders']} empty="No sales in this period." /></section>
+        {fin && <section className="card"><div className="card-h"><h2>Top customers</h2><span className="small muted">Paid (net), this period</span></div>
+          <CategoryColumns rows={custs.map((c) => ({ label: c.name, value: c.spent }))} money fmt={money} head={['Customer', 'Paid (net)']} empty="No customers in this period." /></section>}
+      </> : <>
+        <section className="card"><div className="card-h"><h2>Orders by status</h2><span className="small muted">Orders placed in this period</span></div>
+          <BarList rows={status.filter((s) => s.value || s.key !== 'cancelled').map((s) => ({ label: s.label, value: s.value, href: `/admin/orders?status=${s.key}&${dq}` }))}
+            fmt={num} head={['Status', 'Orders']} empty="No orders placed in this period." /></section>
+        <section className="card"><div className="card-h"><h2>Top products &amp; services</h2><span className="small muted">By order value, this period</span></div>
+          <BarList rows={top.map((t) => ({ label: t.name, value: fin ? t.sales : t.orders, sub: `${t.orders} order${t.orders === 1 ? '' : 's'} · ${num(t.qty)} pcs` }))}
+            fmt={fin ? money : num} head={fin ? ['Product / service', 'Sales'] : ['Product / service', 'Orders']} empty="No sales in this period." /></section>
+      </>}
     </div>
   );
 }
 
-/** Dashboard: kept deliberately simple for daily use — 4 numbers, what needs doing, latest orders.
- *  Charts, pipeline and the full KPI set are on Reports. */
+/** What used to be on the Reports page: extra figures for the chosen period + CSV downloads (money roles only). */
+function MoreFigures({ p, k, ex }) {
+  const exportPayments = () => downloadCsv('payments', ['Date', 'Type', 'Order', 'Customer', 'Method / reason', 'Ref', 'Amount'], ex.payments.map((r) => [fmtDT(r[0]), ...r.slice(1)]));
+  return (
+    <section className="card more-figs">
+      <div className="card-h"><h2>More figures</h2><span className="small muted">For the dates chosen at the top</span></div>
+      <div className="mf-row">
+        <Link className="mf" href={`/admin/orders?status=live&from=${p.from}&to=${p.to}`}><span>Order value (sales)</span><b>{rs(k.sales.value)}</b></Link>
+        <div className="mf"><span>Average order</span><b>{rs(k.avgOrder.value)}</b></div>
+        <Link className="mf" href={`/admin/orders?status=cancelled&from=${p.from}&to=${p.to}`}><span>Cancelled orders</span><b>{num(k.cancelled.value)}</b></Link>
+        <Link className="mf" href="/admin/support"><span>Open tickets</span><b>{num(k.tickets.value)}</b></Link>
+      </div>
+      <div className="row mf-dl">
+        <button type="button" className="btn-sm" onClick={() => exportCsv(ex.placed)} disabled={!ex.placed.length}>Download orders (CSV, {ex.placed.length})</button>
+        <button type="button" className="btn-sm" onClick={exportPayments} disabled={!ex.payments.length}>Download payments (CSV, {ex.payments.length})</button>
+      </div>
+    </section>
+  );
+}
+
+/** Dashboard: one glance for the shop counter — KPI cards, what needs doing, today's Print Now queue,
+ *  production snapshot, WhatsApp / walk-in enquiries, small charts and the latest orders.
+ *  All data comes through lib/dashboard-data.js (one data layer). The old Reports page is part of this page now.
+ *  Money: revenue / balance / amounts → can('finance') (Owner, Accounts); the Print Now total → Owner only. */
 export function Dashboard() {
   const p = useRange('today');
-  const k = kpis(S(), p);
-  const recent = [...S().orders].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-  const waiting = k.newQuotes.waiting + k.tickets.value;
+  const d = dashboardData(S(), p);
+  const k = d.k;
+  const pq = usePrintQueue(can('printQueue'));
+  const fin = can('finance');
+  const waiting = k.tickets.value;
+  const icon = (n) => <Icon name={n} />;
   return <>
     <RangePicker def="today" />
-    <div className="kpis kpis-4">
-      <Kpi label="Orders placed" value={k.orders.value} prev={k.orders.prev} p={p} fmt={num} href={`/admin/orders?status=live&from=${p.from}&to=${p.to}`} />
-      {can('finance')
-        ? <Kpi label="Revenue received" value={k.revenue.value} prev={k.revenue.prev} p={p} fmt={money} href={`/admin/payments?${rangeQuery(p)}`} />
-        : <Kpi label="Waiting for a reply" value={waiting} fmt={num} href={canOpen('quotes') ? '/admin/quotes?status=new' : '/admin/support'} tone={waiting ? 'warn' : ''} />}
-      <Kpi label="In production" value={k.inProduction.value} fmt={num} href="/admin/orders?status=production" />
-      <Kpi label="Late orders" value={k.late.value} fmt={num} href="/admin/orders?status=late" tone={k.late.value ? 'alert' : ''} />
+    {/* 1. The four numbers that matter most */}
+    <div className="kpis kpis-4 kpis-dash">
+      <Kpi icon={icon('cart')} label="Orders placed" value={k.orders.value} prev={k.orders.prev} p={p} fmt={num} href={`/admin/orders?status=live&from=${p.from}&to=${p.to}`} />
+      {fin
+        ? <Kpi icon={icon('tag')} label="Revenue received" value={k.revenue.value} prev={k.revenue.prev} p={p} fmt={rs} minBase={5000} href={`/admin/payments?${rangeQuery(p)}`} />
+        : <Kpi icon={icon('star')} label="Open tickets" value={waiting} fmt={num} href="/admin/support" tone={waiting ? 'warn' : ''} />}
+      <Kpi icon={icon('print')} label="In production" value={k.inProduction.value} fmt={num} href="/admin/orders?status=production" />
+      <Kpi icon={icon('bolt')} label="Late orders" value={k.late.value} fmt={num} href="/admin/orders?status=late" tone={k.late.value ? 'alert' : ''} />
     </div>
-    <NeedsAction />
+    {/* 2. Smaller figures in one slim strip */}
+    <div className="dash-strip">
+      {pq.state !== 'off' && <Link href="/print-queue" className="ds-chip"><span>Print Now today</span>
+        <b>{pq.state === 'ok' ? num(pq.summary.today) : '—'}</b>{pq.state === 'ok' && pq.summary.a3Today > 0 && <em className="pn-tag">{pq.summary.a3Today} A3 Express</em>}</Link>}
+      {fin && <Link href="/admin/orders?status=balance" className="ds-chip"><span>Balance to collect</span><b>{rs(k.balance.value)}</b></Link>}
+    </div>
+    {/* 3. What to do now */}
+    <div className="adm-grid two dash-top">
+      <NeedsAction list={d.needs} />
+      {pq.state !== 'off' && <PrintNowPanel pq={pq} />}
+    </div>
+    {/* 4. The shop floor and WhatsApp work */}
+    <div className="adm-grid two dash-top">
+      <ProductionSnapshot d={d} />
+      <Enquiries list={d.enquiries} />
+    </div>
+    <ChartsRow p={p} data={d.charts} withCustomers />
     <section className="mt">
-      <div className="card-h"><h2>Recent orders</h2><Link href="/admin/orders?status=all" className="small">All orders →</Link></div>
-      <OrderTable list={recent} cols={can('prices') ? 'full' : 'prod'} empty="No orders yet." />
+      <div className="card-h"><h2>Recent orders</h2>{canOpen('orders') && <Link href="/admin/orders?status=all" className="small">All orders →</Link>}</div>
+      <OrderTable list={d.recent} cols={fin ? 'full' : 'prod'} empty="No orders yet." />
     </section>
-    {can('finance') && <p className="small muted mt">Charts, production pipeline and more figures are in <Link href={`/admin/reports?${rangeQuery(p)}`}>Reports</Link>.</p>}
+    {fin && <MoreFigures p={p} k={k} ex={d.exports} />}
   </>;
 }
 
@@ -188,6 +247,25 @@ export function Orders() {
 /* =====================================================================
    Order detail
    ===================================================================== */
+/** On the print floor (design approved → quality check): operator, machine, notes, due date and the next step.
+ *  (This used to be the separate Production screen.) Owner and Production staff can move the job on. */
+const PROD_NEXT = { 3: 'Start printing', 4: 'Move to finishing', 5: 'Send to quality check', 6: 'QC passed → Packed' };
+function ProductionStep({ o }) {
+  const canMove = can('production') || can('editOrders');
+  return (
+    <div className="stack prod-step">
+      <p>On the print floor: <strong>{STAGES[o.status].name}</strong>.</p>
+      <div className="row">
+        <label className="field" style={{ flex: 1 }}>Operator<select value={o.operator || ''} disabled={!canMove} onChange={(e) => prodUpdate(o.id, 'operator', e.target.value)}><option value="">—</option>{OPERATORS.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label className="field" style={{ flex: 1 }}>Machine<select value={o.machine || ''} disabled={!canMove} onChange={(e) => prodUpdate(o.id, 'machine', e.target.value)}><option value="">—</option>{MACHINES.map((x) => <option key={x}>{x}</option>)}</select></label>
+      </div>
+      <label className="field">Expected completion<DateField ariaLabel="Expected completion" required value={new Date(o.due).toISOString().slice(0, 10)} onChange={(v) => canMove && v && prodUpdate(o.id, 'due', v)} /></label>
+      <label className="field">Production notes (internal)<textarea rows="2" key={o.id} defaultValue={o.prodNotes} disabled={!canMove} onBlur={(e) => { if (e.target.value !== (o.prodNotes || '')) prodUpdate(o.id, 'prodNotes', e.target.value); }} /></label>
+      {canMove && <div className="row"><button type="button" className="btn-primary" onClick={() => prodNext(o.id)}>{PROD_NEXT[o.status]}</button></div>}
+    </div>
+  );
+}
+
 export function OrderDetail({ id }) {
   const o = S().orders.find((x) => x.id === id);
   const [manual, setManual] = useState(o ? o.status : 0);
@@ -200,7 +278,7 @@ export function OrderDetail({ id }) {
   else if (o.status === 0) action = <><p>Waiting for payment{showMoney ? ` of ${money(o.totals.total - o.paid)}` : ''}.</p>{can('takePayment') && <button type="button" onClick={() => adminMarkPaid(o.id)}>Mark payment received (offline)</button>}</>;
   else if (o.status === 1) action = <><p>Check the artwork for size, bleed, resolution and spelling.</p>{edit && <button type="button" className="btn-primary" onClick={() => adminNext(o.id)}>Artwork OK → send proof to customer</button>}</>;
   else if (o.status === 2) action = <><p>Waiting for the customer to approve the design.</p>{edit && <button type="button" onClick={() => adminNext(o.id)}>Approve on customer&apos;s behalf (phone/WhatsApp)</button>}</>;
-  else if (o.status >= 3 && o.status <= 6) action = <><p>With production team: <strong>{STAGES[o.status].name}</strong>.</p>{can('production') && <Link className="btn" href="/production">Open production screen</Link>}</>;
+  else if (o.status >= 3 && o.status <= 6) action = <ProductionStep o={o} />;
   else if (o.status === 7) action = edit ? (
     <form id="ship" className="stack" onSubmit={(e) => shipOrder(o.id, formData(e))}>
       {bal > 0.009 && <div className="notice warn">Balance {money(bal)} not yet paid.</div>}
@@ -216,7 +294,7 @@ export function OrderDetail({ id }) {
   const addr = [ship.address, ship.city, ship.state, ship.pin].filter(Boolean).join(', ');
   return <>
     <div className="crumbs"><Link href="/admin/orders">Orders</Link> / {o.id}</div>
-    <PageHead title={`${o.id} · ${o.customer.name}`} sub={`Placed ${fmtDT(o.createdAt)}${o.source === 'walk-in' ? ' · walk-in' : ''}`}><StatusPill o={o} /></PageHead>
+    <PageHead title={`${o.id} · ${o.customer.name}`} sub={`Placed ${fmtDT(o.createdAt)}${o.source === 'walk-in' ? ' · walk-in' : ''}`}><StatusPill o={o} /><HowTo page="order" /></PageHead>
     {isLate(o) && <div className="notice late-notice">Late — was due {fmtDate(o.due)}.</div>}
     <div className="pd">
       <div className="stack">
@@ -249,37 +327,6 @@ export function OrderDetail({ id }) {
       </div>
     </div>
   </>;
-}
-
-/* =====================================================================
-   Quotations
-   ===================================================================== */
-function QuoteCard({ q }) {
-  const overdue = isNewQuote(q) && replyDue(q) < Date.now();
-  return (
-    <div className={`card qcard${overdue ? ' late' : ''}`}>
-      <div className="row between"><h3 style={{ margin: 0 }}>{q.id} · {q.product} × {num(q.qty)}</h3><span className="row" style={{ gap: 6 }}>{overdue && <span className="late-tag">Reply overdue</span>}<span className="st">{q.status}</span></span></div>
-      <div className="small muted">{fmtDT(q.at)} · {q.name} · {q.phone}{q.email ? ` · ${q.email}` : ''}</div><p style={{ whiteSpace: 'pre-line' }}>{q.details}</p>
-      {q.files?.length > 0 && <div className="files">{q.files.map((f) => <FileCard key={f.id} f={f} />)}</div>}
-      {q.status === 'new' && (
-        <form className="row qform" onSubmit={(e) => sendQuotation(q.id, formData(e))}>
-          <label className="field">Price (₹, before GST)<input name="price" type="number" min="1" step="0.01" required /></label>
-          <label className="field">Valid for (days)<input name="days" type="number" defaultValue="15" min="1" /></label>
-          <label className="field qnote">Note to customer<input name="note" placeholder="What's included, delivery time" /></label>
-          <button className="btn-primary" type="submit">Send quotation</button></form>)}
-      {q.status === 'sent' && <p>Quoted <strong>{money(q.price)}</strong> + GST, valid until {fmtDate(q.validUntil)}. Waiting for customer. <button type="button" className="btn-sm" onClick={() => acceptQuote(q.id, true)}>Convert to order now</button></p>}
-      {q.orderId && <p>Converted to order <Link href={`/admin/order/${q.orderId}`}>{q.orderId}</Link></p>}
-    </div>
-  );
-}
-export function Quotes() {
-  return <DataList rows={S().quotes} rowKey={(q) => q.id} defSort="at:desc" renderCard={(q) => <QuoteCard q={q} />} empty="No quote requests yet."
-    columns={[{ key: 'at', label: 'Received', value: (q) => q.at, csv: (q) => fmtDT(q.at) }, { key: 'id', label: 'Quote', value: (q) => q.id }, { key: 'name', label: 'Customer', value: (q) => q.name },
-      { key: 'phone', label: 'Phone', value: (q) => q.phone, sort: false }, { key: 'product', label: 'Product', value: (q) => q.product }, { key: 'qty', label: 'Qty', value: (q) => q.qty },
-      { key: 'status', label: 'Status', value: (q) => q.status, sort: false }, { key: 'price', label: 'Price (before GST)', value: (q) => q.price || 0 }]}
-    search={(q) => `${q.id} ${q.name} ${q.phone} ${q.email} ${q.product} ${q.details}`} searchLabel="Search quote no, customer, phone, product"
-    filters={[{ key: 'status', label: 'Status', def: '', options: [['', 'All'], ['new', 'New (needs reply)'], ['sent', 'Sent'], ['accepted', 'Accepted']], test: (q, v) => q.status === v }]}
-    date={(q) => q.at} csv={{ name: 'quotations' }} />;
 }
 
 /* =====================================================================
@@ -341,16 +388,16 @@ export function Coupons() {
     {cs.length ? <div className="table-wrap"><table className="rt"><thead><tr><th>Code</th><th>Discount</th><th className="num">Min order</th><th>Valid until</th><th className="num">Used / limit</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {cs.map((c, i) => <tr key={c.code + i}><td data-label="Code"><strong>{c.code}</strong></td><td data-label="Discount">{c.type === 'pct' ? c.value + '%' : money(c.value)}</td><td data-label="Min order" className="num">{money(c.min)}</td>
         <td data-label="Valid until">{fmtDate(c.expires + 'T23:59:59')}</td><td data-label="Used / limit" className="num">{c.used} / {c.limit}</td>
-        <td data-label=""><button type="button" className="btn-sm" onClick={() => { if (confirm(`Delete coupon ${c.code}?`)) deleteCoupon(i); }}>Delete</button></td></tr>)}
-    </tbody></table></div> : <Empty>No coupons yet. Create one below.</Empty>}
+        <td data-label=""><button type="button" className="btn-sm" onClick={() => { if (confirm(`Delete offer ${c.code}?`)) deleteCoupon(i); }}>Delete</button></td></tr>)}
+    </tbody></table></div> : <Empty>No offers yet. Create one below.</Empty>}
     <form id="couponForm" className="card row mt" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { const fd = formData(e); e.currentTarget.reset(); createCoupon(fd); }}>
-      <label className="field">Code<input name="code" required style={{ textTransform: 'uppercase' }} /></label>
+      <label className="field">Offer code<input name="code" required style={{ textTransform: 'uppercase' }} /></label>
       <label className="field">Type<select name="type"><option value="pct">Percent</option><option value="flat">Flat ₹</option></select></label>
       <label className="field">Value<input name="value" type="number" min="1" required style={{ width: 90 }} /></label>
       <label className="field">Min order ₹<input name="min" type="number" min="0" defaultValue="0" style={{ width: 110 }} /></label>
-      <label className="field">Valid until<input name="expires" type="date" required /></label>
+      <label className="field">Valid until<DateField name="expires" required ariaLabel="Valid until" /></label>
       <label className="field">Usage limit<input name="limit" type="number" min="1" defaultValue="100" style={{ width: 90 }} /></label>
-      <button className="btn-primary" type="submit">Create coupon</button></form>
+      <button className="btn-primary" type="submit">Create offer</button></form>
   </>;
 }
 
@@ -428,62 +475,15 @@ export function Support() {
 }
 
 /* =====================================================================
-   Reports
-   ===================================================================== */
-export function Reports() {
-  const p = useRange('30d');
-  const k = kpis(S(), p);
-  const placed = S().orders.filter((o) => o.createdAt >= p.start && o.createdAt < p.end);
-  const custs = customerList(ordersPlaced(S().orders, p.start, p.end)).slice(0, 6);
-  const exportPayments = () => downloadCsv('payments', ['Date', 'Type', 'Order', 'Customer', 'Method / reason', 'Ref', 'Amount'],
-    S().orders.flatMap((o) => [...o.payments.map((x) => [x.at, 'Payment', o.id, o.customer.name, x.method, x.id, x.amount]), ...o.refunds.map((r) => [r.at, 'Refund', o.id, o.customer.name, r.reason, r.id, -r.amount])])
-      .filter((r) => r[0] >= p.start && r[0] < p.end).sort((a, b) => a[0] - b[0]).map((r) => [fmtDT(r[0]), ...r.slice(1)]));
-  return <>
-    <RangePicker def="30d" />
-    <KpiGrid p={p} k={k} report />
-    <ChartsRow p={p} />
-    <div className="adm-grid two">
-      <Pipeline />
-      <section className="card"><div className="card-h"><h2>Top customers</h2><span className="small muted">Paid (net) on orders placed in this period</span></div>
-        <BarList rows={custs.map((c) => ({ label: c.name, value: c.spent, sub: `${c.orders} order${c.orders === 1 ? '' : 's'}` }))} fmt={money} head={['Customer', 'Paid (net)']} empty="No customers in this period." /></section>
-    </div>
-    <div className="row mt">
-      <button type="button" onClick={() => exportCsv(placed)} disabled={!placed.length}>Download orders in period (CSV, {placed.length})</button>
-      <button type="button" onClick={exportPayments}>Download payments in period (CSV)</button>
-    </div>
-  </>;
-}
-
-/* =====================================================================
    Messages, staff, activity, settings
    ===================================================================== */
 export function Messages() {
   return <>
-    <p className="muted">Automatic email, SMS and WhatsApp messages. In the prototype they are logged here instead of being sent.</p>
+    <p className="muted">Everything the site sends automatically (order updates by email, SMS and WhatsApp) and alerts for staff, such as payments received and quote requests from the website. In the prototype they are logged here instead of being sent.</p>
     <DataList rows={S().messages.map((m, i) => ({ ...m, i }))} rowKey={(m) => m.i} defSort="at:desc"
       columns={[{ key: 'at', label: 'Time', value: (m) => m.at, csv: (m) => fmtDT(m.at), render: (m) => <span className="nowrap">{fmtDT(m.at)}</span> },
-        { key: 'to', label: 'To', value: (m) => m.to }, { key: 'text', label: 'Message', value: (m) => m.text, sort: false }, { key: 'ch', label: 'Channels', value: (m) => m.channels, sort: false, render: (m) => <span className="small muted">{m.channels}</span> }]}
-      search={(m) => `${m.to} ${m.email} ${m.text}`} searchLabel="Search recipient or message" csv={{ name: 'messages' }} empty="No messages yet. Place an order or change a status." />
-  </>;
-}
-
-const ROLE_ROWS = [
-  ['owner', 'Everything, including settings, prices, staff and the production screen.'],
-  ['front', 'Dashboard (no revenue figures), orders, walk-in orders, quotations, customers, support.'],
-  ['accounts', 'Dashboard, payments, refunds, invoices, reports, customers. Can view orders but not change their status.'],
-  ['production', 'Production screen only: jobs, artwork download, operator, machine, status. No prices or customer contact details.'],
-];
-export function Users() {
-  return <>
-    <div className="notice warn">Prototype: the role is chosen in “View as” and kept in this browser. Menus and page blocking are for convenience, not security — real staff logins and server checks are needed before going live.</div>
-    <h2 className="mt">Roles</h2>
-    <div className="table-wrap"><table className="rt"><thead><tr><th>Role</th><th>Can use</th></tr></thead><tbody>{ROLE_ROWS.map(([r, d]) => <tr key={r}><td data-label="Role"><strong>{STAFF_ROLES[r].label}</strong></td><td data-label="Can use">{d}</td></tr>)}</tbody></table></div>
-    <h2 className="mt">Staff</h2>
-    <div className="table-wrap"><table className="rt"><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>
-      <tr><td data-label="Name">Owner</td><td data-label="Role">Owner</td></tr>
-      {OPERATORS.map((n) => <tr key={n}><td data-label="Name">{n}</td><td data-label="Role">Production</td></tr>)}
-    </tbody></table></div>
-    <p className="small muted">Adding staff logins and assigning roles is part of the full build.</p>
+        { key: 'to', label: 'To', value: (m) => m.to }, { key: 'text', label: 'Notification', value: (m) => m.text, sort: false }, { key: 'ch', label: 'Channels', value: (m) => m.channels, sort: false, render: (m) => <span className="small muted">{m.channels}</span> }]}
+      search={(m) => `${m.to} ${m.email} ${m.text}`} searchLabel="Search recipient or notification" csv={{ name: 'notifications' }} empty="No notifications yet. Place an order or change a status." />
   </>;
 }
 
@@ -497,31 +497,37 @@ export function Activity() {
   </>;
 }
 
+/** Settings: one simple form (banner, business, delivery & payment) + demo reset tucked away. */
 export function Settings() {
   const s = S().settings;
   return <>
-    <form id="settingsForm" className="adm-grid two" onSubmit={(e) => saveSettings(formData(e))}>
-      <div className="card stack"><h3>Home page banner</h3>
+    <form id="settingsForm" className="card set" onSubmit={(e) => saveSettings(formData(e))}>
+      <fieldset><legend>Home page banner</legend>
         <label className="field">Headline<input name="heroTitle" defaultValue={s.heroTitle} /></label>
-        <label className="field">Text<textarea name="heroText" defaultValue={s.heroText} /></label></div>
-      <div className="card stack"><h3>Company & tax</h3>
-        <label className="field">Company name<input name="company" defaultValue={s.company} /></label>
-        <label className="field">GSTIN<input name="gstin" defaultValue={s.gstin} /></label>
-        <label className="field">GST %<input name="gstPct" type="number" defaultValue={s.gstPct} /></label></div>
-      <div className="card stack"><h3>Delivery charges</h3>
-        <label className="field">Standard courier ₹<input name="standardFee" type="number" defaultValue={s.standardFee} /></label>
-        <label className="field">Free standard delivery above ₹<input name="freeAbove" type="number" defaultValue={s.freeAbove} /></label>
-        <label className="field">Express courier ₹<input name="expressFee" type="number" defaultValue={s.expressFee} /></label></div>
-      <div className="card stack"><h3>Payments</h3>
-        <label className="field">Advance % for part payment<input name="advancePct" type="number" min="10" max="90" defaultValue={s.advancePct} /></label>
-        <p className="small muted">Razorpay keys are entered here in the live system.</p>
-        <button className="btn-primary" type="submit">Save settings</button></div>
+        <label className="field">Text<textarea name="heroText" rows="2" defaultValue={s.heroText} /></label>
+      </fieldset>
+      <fieldset><legend>Business</legend>
+        <div className="set-grid">
+          <label className="field">Name<input name="company" defaultValue={s.company} /></label>
+          <label className="field">GSTIN<input name="gstin" defaultValue={s.gstin} /></label>
+          <label className="field">GST %<input name="gstPct" type="number" min="0" max="28" defaultValue={s.gstPct} /></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Delivery &amp; payment</legend>
+        <div className="set-grid">
+          <label className="field">Standard courier (₹)<input name="standardFee" type="number" min="0" defaultValue={s.standardFee} /></label>
+          <label className="field">Free delivery above (₹)<input name="freeAbove" type="number" min="0" defaultValue={s.freeAbove} /></label>
+          <label className="field">Express courier (₹)<input name="expressFee" type="number" min="0" defaultValue={s.expressFee} /></label>
+          <label className="field">Advance for part payment (%)<input name="advancePct" type="number" min="10" max="90" defaultValue={s.advancePct} /></label>
+        </div>
+      </fieldset>
+      <div className="set-save"><button className="btn-primary" type="submit">Save</button></div>
     </form>
-    <section className="card danger-zone mt">
-      <h3>Demo data</h3>
+    <details className="card set-reset">
+      <summary>Reset demo data</summary>
       <TypeToConfirm word="RESET" label="Type RESET to confirm" button="Reset demo data" onConfirm={resetAll}>
-        <p className="small">Deletes every order, quotation, ticket, message, coupon change, product edit and setting saved in this browser, and loads the demo data again. This cannot be undone.</p>
+        <p className="small muted">Clears everything saved in this browser (orders, requests, tickets, notifications, offers, product edits, settings) and loads the demo data again. This cannot be undone.</p>
       </TypeToConfirm>
-    </section>
+    </details>
   </>;
 }

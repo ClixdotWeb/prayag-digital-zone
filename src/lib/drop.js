@@ -18,8 +18,18 @@ export const STATUS_CUSTOMER = {
   done: 'Collected',
 };
 
-/** Print type the customer picks; 'a3' jobs get the A3 Express colour tag in the staff queue. */
-export const KINDS = [['a3', 'A3 Express (colour)'], ['bw', 'Black & white'], ['unsure', 'Not sure']];
+/** Paper size + colour, one choice. 'a3x' (A3 Express) jobs get the A3 Express colour tag in the staff queue. */
+export const PRINT_TYPES = [
+  ['a4bw', 'A4 B&W'], ['a4c', 'A4 Colour'], ['a3bw', 'A3 B&W'], ['a3c', 'A3 Colour'],
+  ['fsbw', 'Foolscap B&W'], ['fsc', 'Foolscap Colour'], ['a3x', 'A3 Express'], ['unsure', 'Not sure'],
+];
+/** Older jobs had only kind: a3 / bw / unsure. */
+const OLD_KIND = { a3: 'a3x', bw: 'a4bw', unsure: 'unsure' };
+export const printTypeOf = (j) => (PRINT_TYPES.some(([k]) => k === j.printType) ? j.printType : OLD_KIND[j.kind] || 'unsure');
+export const printTypeLabel = (j) => PRINT_TYPES.find(([k]) => k === printTypeOf(j))[1];
+/** Kept for older code: the same choices as PRINT_TYPES. */
+export const KINDS = PRINT_TYPES;
+export const MAX_COPIES = 9999;
 /** Where a job came from. 'web' = customer upload; the rest are logged by staff with "Add job manually". */
 export const SOURCES = { web: 'Online', whatsapp: 'WhatsApp', pendrive: 'Pen drive', walkin: 'Walk-in', email: 'Email' };
 

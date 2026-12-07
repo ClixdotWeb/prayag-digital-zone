@@ -115,7 +115,7 @@ export function setCartQty(id, value) {
 export function applyCoupon(code) {
   S().coupon = code.trim().toUpperCase(); save();
   const t = totals(S().cart, S().coupon, 'standard');
-  if (t.coupon) toast(`Coupon ${t.coupon} applied`, `You save ${inr(t.disc)}`);
+  if (t.coupon) toast(`Offer ${t.coupon} applied`, `You save ${inr(t.disc)}`);
 }
 
 /* ---------- Product filters ---------- */
@@ -201,27 +201,7 @@ export function orderArtwork(kind, orderId, idx, recs, fileId) {
   save();
 }
 
-/* ---------- Quotations ---------- */
-export function acceptQuote(id, byAdmin) {
-  const q = S().quotes.find((x) => x.id === id);
-  const gst = round2((q.price * S().settings.gstPct) / 100);
-  const t = { sub: q.price, disc: 0, coupon: null, taxable: q.price, gst, delivery: 0, total: round2(q.price + gst) };
-  const now = Date.now();
-  const u = S().user;
-  const cust = { name: q.name, email: q.email, phone: q.phone, ...(u && u.email === q.email ? { address: u.address, city: u.city, state: u.state, pin: u.pin } : {}) };
-  const o = {
-    id: 'PO-' + S().nextOrder++, customer: cust, items: [{ id: uid(), pid: null, name: q.product, qty: q.qty, specs: String(q.details || '').split('\n').map((x) => x.trim()).filter(Boolean), per: round2(q.price / q.qty), flat: 0, total: q.price, files: q.files || [] }],
-    totals: t, method: 'standard', notes: `From quotation ${q.id}`, status: 0, history: [{ s: 0, at: now, by: byAdmin ? 'Admin' : 'Customer' }],
-    createdAt: now, due: now + 8 * DAY, payments: [], refunds: [], paid: 0, operator: '', machine: '', prodNotes: '', courier: '', tracking: '', cancelled: false,
-  };
-  S().orders.push(o);
-  q.status = 'accepted'; q.orderId = o.id;
-  log(byAdmin ? 'Admin' : 'Customer', `${q.id} accepted → ${o.id}`);
-  notify(cust, `Quotation ${q.id} accepted. Order ${o.id} created`, true);
-  save();
-  if (!byAdmin) navigate('/track/' + o.id);
-}
-export function downloadQuote(id) { toast(`Quotation ${id} PDF`, 'Generated as PDF in the live system'); }
+/* ---------- Quote requests (from /quote and "Request a quote" buttons) → Admin → Notifications ---------- */
 export function downloadFile(name) { toast(`Download: ${name}`, 'Live system downloads the original full-quality file through a private, expiring link'); }
 export function addQuoteFiles(recs) { session.quoteFiles.push(...recs); rerender(); }
 export function removeQuoteFile(id) { session.quoteFiles = session.quoteFiles.filter((f) => f.id !== id); rerender(); }
@@ -229,7 +209,10 @@ export function removeQuoteFile(id) { session.quoteFiles = session.quoteFiles.fi
 export function submitQuote(fd) {
   const q = { id: 'Q-' + S().nextQuote++, name: fd.name, email: fd.email, phone: fd.phone, product: fd.product, qty: +fd.qty, details: fd.details, files: session.quoteFiles, status: 'new', at: Date.now() };
   S().quotes.push(q); session.quoteFiles = [];
-  S().messages.unshift({ at: Date.now(), to: 'Admin', email: 'admin', channels: 'Email · WhatsApp', text: `New quote request ${q.id} from ${q.name}` });
+  // There is no Quotations page in admin: the full request goes to Admin → Notifications so staff can call / WhatsApp with a price.
+  const files = (q.files || []).map((f) => f.name).join(', ');
+  S().messages.unshift({ at: Date.now(), to: 'Admin', email: 'admin', channels: 'Email · WhatsApp',
+    text: `Quote request ${q.id} from ${q.name} (${[q.phone, q.email].filter(Boolean).join(', ')}): ${q.product} × ${q.qty}. ${String(q.details || '').replace(/\n+/g, ' · ')}${files ? ` · Files: ${files}` : ''}` });
   log('Customer', `Quote request ${q.id}`); save();
   return q.id;
 }
@@ -244,6 +227,25 @@ export function login(fd) {
 }
 export function logout() { S().user = null; save(); navigate('/'); }
 export function saveProfile(fd) { Object.assign(S().user, fd); save(); toast('Profile saved'); }
+/* ---------- WhatsApp / walk-in service enquiries (dashboard "Log enquiry") ---------- */
+/** fd: { name, phone, service, source, note, expected ("YYYY-MM-DD" or "") }. Returns the new id. */
+export function logEnquiry(fd, who = 'Staff') {
+  const e = { id: 'E-' + S().nextEnquiry++, name: String(fd.name || '').trim(), phone: String(fd.phone || '').trim(), service: fd.service || 'Other',
+    source: fd.source || 'WhatsApp', note: String(fd.note || '').trim(), expected: fd.expected || '', status: 'new', at: Date.now() };
+  (S().enquiries ||= []).push(e);
+  log(who, `Enquiry ${e.id} logged: ${e.service} for ${e.name}`);
+  save();
+  return e.id;
+}
+/** New → In progress → Sent for correction → Done (any step can be picked, e.g. back to In progress after corrections). */
+export function setEnquiryStatus(id, status, who = 'Staff') {
+  const e = (S().enquiries || []).find((x) => x.id === id);
+  if (!e || e.status === status) return;
+  e.status = status; e.updatedAt = Date.now();
+  if (status === 'done') e.doneAt = Date.now();
+  log(who, `Enquiry ${e.id}: ${status}`);
+  save();
+}
 export function submitTicket(fd) {
   const u = S().user;
   S().tickets.push({ id: 'T-' + (S().tickets.length + 1), email: u.email, name: u.name, order: fd.order, subject: fd.subject, msg: fd.msg, status: 'open', at: Date.now() });
@@ -351,13 +353,6 @@ export function shipOrder(id, fd) {
   o.courier = fd.courier; o.tracking = fd.tracking;
   setStatus(o, 8, 'Admin');
 }
-export function sendQuotation(id, fd) {
-  const q = S().quotes.find((x) => x.id === id);
-  Object.assign(q, { status: 'sent', price: +fd.price, validUntil: Date.now() + (+fd.days || 15) * DAY, adminNote: fd.note });
-  log('Admin', `Quotation ${q.id} sent: ${inr(q.price)}`);
-  notify({ name: q.name, email: q.email }, `Quotation ${q.id}: ${inr(q.price)} + GST. Accept online from your account`);
-  save();
-}
 export function editProduct(pid, field, value) {
   const ed = (S().productEdits[pid] ||= {});
   ed[field] = value;
@@ -366,9 +361,9 @@ export function editProduct(pid, field, value) {
 }
 export function createCoupon(fd) {
   S().coupons.push({ code: fd.code.toUpperCase(), type: fd.type, value: +fd.value, min: +fd.min, expires: fd.expires, limit: +fd.limit, used: 0 });
-  log('Admin', `Coupon ${fd.code.toUpperCase()} created`); save();
+  log('Admin', `Offer ${fd.code.toUpperCase()} created`); save();
 }
-export function deleteCoupon(i) { const c = S().coupons.splice(i, 1)[0]; log('Admin', `Coupon ${c.code} deleted`); save(); }
+export function deleteCoupon(i) { const c = S().coupons.splice(i, 1)[0]; log('Admin', `Offer ${c.code} deleted`); save(); }
 export function replyTicket(id, reply) {
   const t = S().tickets.find((x) => x.id === id);
   t.reply = reply; t.status = 'closed';

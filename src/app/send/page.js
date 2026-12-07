@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import DropFiles, { useDropFiles } from '@/components/drop/DropFiles';
-import { KINDS } from '@/lib/drop';
+import { MAX_COPIES, PRINT_TYPES } from '@/lib/drop';
 import { recentJobs, rememberJob, sendJob } from '@/lib/drop-client';
 
 /** Default "collect at": one hour from now, rounded up to the next quarter hour. */
@@ -19,7 +19,8 @@ export default function SendPage() {
   const router = useRouter();
   const df = useDropFiles();
   const [notes, setNotes] = useState('');
-  const [kind, setKind] = useState('unsure');
+  const [printType, setPrintType] = useState('a4bw');
+  const [copies, setCopies] = useState('1');
   const [pickup, setPickup] = useState('here');
   const [time, setTime] = useState('');
   const [name, setName] = useState('');
@@ -35,7 +36,7 @@ export default function SendPage() {
     if (!canSend) return;
     setBusy(true); setErr('');
     try {
-      const job = await sendJob({ fileIds: df.ready.map((f) => f.id), notes, kind, pickup, pickupTime: time, name, phone });
+      const job = await sendJob({ fileIds: df.ready.map((f) => f.id), notes, printType, copies, pickup, pickupTime: time, name, phone });
       rememberJob(job);
       router.push(`/send/${job.id}`);
     } catch (e2) { setErr(e2.message); setBusy(false); }
@@ -64,8 +65,13 @@ export default function SendPage() {
         </label>
 
         <div className="ps-opt">
-          <div className="ps-lbl">Print type</div>
-          <div className="chips">{KINDS.map(([k, l]) => <button key={k} type="button" className={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}</div>
+          <div className="ps-lbl">Paper &amp; colour</div>
+          <div className="chips">{PRINT_TYPES.map(([k, l]) => <button key={k} type="button" className={`chip ${printType === k ? 'on' : ''}`} aria-pressed={printType === k} onClick={() => setPrintType(k)}>{l}</button>)}</div>
+          <label className="field dp-copies">Copies<span className="dp-step">
+            <button type="button" aria-label="Fewer copies" onClick={() => setCopies(String(Math.max(1, (parseInt(copies, 10) || 1) - 1)))}>−</button>
+            <input type="number" inputMode="numeric" min="1" max={MAX_COPIES} value={copies} onChange={(e) => setCopies(e.target.value)} />
+            <button type="button" aria-label="More copies" onClick={() => setCopies(String(Math.min(MAX_COPIES, (parseInt(copies, 10) || 0) + 1)))}>+</button>
+          </span></label>
         </div>
 
         <div className="ps-opt">

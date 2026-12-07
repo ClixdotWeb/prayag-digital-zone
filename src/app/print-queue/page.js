@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fileSize } from '@/lib/core';
 import { can, getRole, STAFF_ROLES } from '@/lib/roles';
-import { KINDS, pickupText, readyWhatsAppLink, SOURCES, STATUS_LABEL } from '@/lib/drop';
+import { MAX_COPIES, pickupText, PRINT_TYPES, printTypeLabel, readyWhatsAppLink, SOURCES, STATUS_LABEL } from '@/lib/drop';
 import { downloadDropFile, getStaffKey, listQueue, patchJob, sendJob, setStaffKey } from '@/lib/drop-client';
 import DropFiles, { useDropFiles } from '@/components/drop/DropFiles';
 
@@ -70,6 +70,7 @@ function JobCard({ j, now, fresh, act, staffKey, showContacts }) {
         {j.source !== 'web' && <span className="pq-tag src">{SOURCES[j.source]}</span>}
         <span className="pq-age">{ago(j.createdAt, now)}</span>
       </header>
+      <p className="pq-type"><b>{printTypeLabel(j)}</b> · {j.copies || 1} cop{(j.copies || 1) === 1 ? 'y' : 'ies'}</p>
       <p className={`pq-pick${j.pickup === 'here' ? ' here' : ''}`}>{pickupText(j)}</p>
       {(j.name || (showContacts && j.phone)) && <p className="pq-who">{j.name}{showContacts && j.phone ? ` · ${j.phone}` : ''}</p>}
       {j.notes && <p className="pq-notes">{j.notes}</p>}
@@ -98,7 +99,7 @@ function JobCard({ j, now, fresh, act, staffKey, showContacts }) {
 
 function ManualJob({ staffKey, onCreated, onClose }) {
   const df = useDropFiles(staffKey);
-  const [f, setF] = useState({ source: 'whatsapp', kind: 'a3', pickup: 'here', pickupTime: '', name: '', phone: '', notes: '' });
+  const [f, setF] = useState({ source: 'whatsapp', printType: 'a3x', copies: '1', pickup: 'here', pickupTime: '', name: '', phone: '', notes: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -113,7 +114,8 @@ function ManualJob({ staffKey, onCreated, onClose }) {
       <p className="muted small">For jobs that come in on WhatsApp, a pen drive or at the counter, so all jobs are in this queue. Files are optional.</p>
       <div className="pq-grid">
         <label className="field">Came in by<select value={f.source} onChange={up('source')}>{Object.entries(SOURCES).filter(([k]) => k !== 'web').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="field">Print type<select value={f.kind} onChange={up('kind')}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label className="field">Paper &amp; colour<select value={f.printType} onChange={up('printType')}>{PRINT_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label className="field">Copies<input type="number" min="1" max={MAX_COPIES} value={f.copies} onChange={up('copies')} /></label>
         <label className="field">Pickup<select value={f.pickup} onChange={up('pickup')}><option value="here">At the shop now</option><option value="later">Collect later</option></select></label>
         {f.pickup === 'later' && <label className="field">Collect at<input type="time" required value={f.pickupTime} onChange={up('pickupTime')} /></label>}
         <label className="field">Customer name<input value={f.name} onChange={up('name')} maxLength={80} /></label>

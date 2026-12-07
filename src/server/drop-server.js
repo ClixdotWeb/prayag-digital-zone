@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { DROP_MAX_FILES, DROP_MAX_MB, DROP_TYPES, extOf, KINDS, SOURCES, STATUSES, STATUS_CUSTOMER, pickupText } from '../lib/drop.js';
+import { DROP_MAX_FILES, DROP_MAX_MB, DROP_TYPES, extOf, MAX_COPIES, PRINT_TYPES, printTypeOf, SOURCES, STATUSES, STATUS_CUSTOMER, pickupText } from '../lib/drop.js';
 
 // DROP_DIR wins; on the Docker deploy DATA_DIR=/data (a persistent volume), so jobs survive redeploys.
 const root = () => process.env.DROP_DIR || path.join(process.env.DATA_DIR || process.cwd(), 'uploads', 'drop');
@@ -106,7 +106,9 @@ export function createJob(input, { staff = false } = {}) {
     if (fileIds.length > DROP_MAX_FILES) throw new DropError('too_many_files', `Send up to ${DROP_MAX_FILES} files at a time.`);
     if (!staff && !fileIds.length) throw new DropError('no_files', 'Add at least one file to send.');
     const source = staff ? (input.source in SOURCES && input.source !== 'web' ? input.source : 'walkin') : 'web';
-    const kind = KINDS.some(([k]) => k === input.kind) ? input.kind : 'unsure';
+    // Paper size + colour (A4 B&W … A3 Express); older clients may still send kind: a3 / bw / unsure.
+    const printType = printTypeOf({ printType: input.printType, kind: input.kind });
+    const copies = Math.min(MAX_COPIES, Math.max(1, parseInt(input.copies, 10) || 1));
     const pickup = input.pickup === 'later' ? 'later' : 'here';
     const pickupTime = pickup === 'later' ? str(input.pickupTime, 5) : '';
     if (pickup === 'later' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(pickupTime)) throw new DropError('bad_time', 'Choose the time you will collect your prints.');
@@ -121,7 +123,7 @@ export function createJob(input, { staff = false } = {}) {
     const token = (s.counters[day] || 0) + 1;
     s.counters = { [day]: token, ...Object.fromEntries(Object.entries(s.counters).filter(([d]) => d >= shopDay(now - 7 * 864e5) && d !== day)) };
     const job = {
-      id: crypto.randomUUID(), token, day, createdAt: now, source, kind, a3: kind === 'a3',
+      id: crypto.randomUUID(), token, day, createdAt: now, source, printType, copies, a3: printType === 'a3x',
       name: str(input.name, 80), phone: str(input.phone, 20), notes: str(input.notes, 2000), pickup, pickupTime,
       files: metas.map((m) => ({ id: m.id, name: m.name, size: m.size, ext: m.ext })),
       status: 'new', history: [{ status: 'new', at: now }], amount: null, doneAt: null,

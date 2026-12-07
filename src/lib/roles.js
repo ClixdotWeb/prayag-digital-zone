@@ -10,15 +10,15 @@ export const STAFF_ROLES = {
   owner: { label: 'Owner', home: '/admin/dashboard' },
   front: { label: 'Front office', home: '/admin/dashboard' },
   accounts: { label: 'Accounts', home: '/admin/dashboard' },
-  production: { label: 'Production', home: '/production' },
+  production: { label: 'Production', home: '/admin/dashboard' },
 };
 
 /** Admin pages each role can open ('*' = all). 'order' = order detail, 'new-order' = walk-in order form. */
 const PAGES = {
   owner: '*',
-  front: ['dashboard', 'orders', 'order', 'new-order', 'quotes', 'customers', 'support'],
-  accounts: ['dashboard', 'reports', 'orders', 'order', 'payments', 'customers'],
-  production: [],
+  front: ['dashboard', 'orders', 'order', 'new-order', 'customers', 'support', 'notifications', 'help'],
+  accounts: ['dashboard', 'orders', 'order', 'payments', 'customers', 'help'],
+  production: ['dashboard', 'orders', 'order', 'help'], // queues, production jobs and enquiries (no money; can move jobs on the print floor)
 };
 
 /** What each role may do or see inside pages. */
@@ -29,7 +29,7 @@ const CAN = {
   refund: ['owner', 'accounts'],
   prices: ['owner', 'front', 'accounts'],    // any amount on an order
   contacts: ['owner', 'front', 'accounts'],  // customer phone, email, address
-  production: ['owner', 'production'],      // the /production screen
+  production: ['owner', 'production'],      // move jobs on the print floor (order page)
   printQueue: ['owner', 'front', 'production'], // the /print-queue screen ("Send files to print" tokens)
 };
 

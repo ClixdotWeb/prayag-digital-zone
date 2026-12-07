@@ -1,7 +1,7 @@
 // Core logic (ported 1:1 from the prototype's core.js): helpers, pricing, demo data, status, uploads.
 // The app state lives in `store.S`. Today it is saved in the browser (localStorage);
 // later a Next.js backend can replace load()/save() and the functions in actions.js.
-import { STAGES, PRODUCTS, SEED_COUPONS, MACHINES } from './data';
+import { STAGES, PRODUCTS, SEED_COUPONS, MACHINES, OLD_MACHINES } from './data';
 
 export const LS_KEY = 'printco-proto-v1';
 export const DAY = 86400000;
@@ -216,10 +216,10 @@ export function couponCheck(code, sub) {
   const S = store.S;
   if (!code) return { ok: false };
   const c = S.coupons.find((x) => x.code.toUpperCase() === code.toUpperCase());
-  if (!c) return { ok: false, msg: 'Coupon not found' };
-  if (new Date(c.expires + 'T23:59:59') < new Date()) return { ok: false, msg: 'Coupon has expired' };
-  if (c.used >= c.limit) return { ok: false, msg: 'Coupon usage limit reached' };
-  if (sub < c.min) return { ok: false, msg: `Minimum order ${inr(c.min, 0)} for this coupon` };
+  if (!c) return { ok: false, msg: 'Offer code not found' };
+  if (new Date(c.expires + 'T23:59:59') < new Date()) return { ok: false, msg: 'This offer has expired' };
+  if (c.used >= c.limit) return { ok: false, msg: 'This offer has been fully used' };
+  if (sub < c.min) return { ok: false, msg: `Minimum order ${inr(c.min, 0)} for this offer` };
   const disc = c.type === 'pct' ? round2((sub * c.value) / 100) : Math.min(c.value, sub);
   return { ok: true, coupon: c, disc };
 }
@@ -248,6 +248,10 @@ export function load() {
       store.S = JSON.parse(raw);
       if (store.S.settings.company === 'PrintCo') store.S.settings.company = 'BRD';
       mergeIdCardLanyard();
+      // WhatsApp / walk-in enquiries (added later): older saved data has none. Old demo machine names → real machines.
+      store.S.enquiries ||= [];
+      store.S.nextEnquiry ||= 101;
+      for (const o of store.S.orders || []) if (OLD_MACHINES[o.machine]) o.machine = OLD_MACHINES[o.machine];
       // Products removed from the catalogue drop out of carts and wishlists; past orders keep their own copy.
       const exists = (i) => i.kind === 'print' || !!PRODUCTS.find((p) => p.id === i.pid);
       store.S.cart = (store.S.cart || []).filter(exists);
@@ -321,7 +325,7 @@ export function seed() {
   const demo = { ...DEMO_USER };
   const S = {
     user: demo, role: 'customer', cart: [], saved: [], wishlist: ['brochures'], coupon: '',
-    orders: [], quotes: [], tickets: [], messages: [], activity: [], productEdits: {},
+    orders: [], quotes: [], tickets: [], messages: [], activity: [], productEdits: {}, enquiries: [], nextEnquiry: 101,
     coupons: JSON.parse(JSON.stringify(SEED_COUPONS)), nextOrder: 1001, nextQuote: 501,
     settings: { company: 'BRD', gstin: '32ABCDE1234F1Z5', gstPct: 18, standardFee: 80, freeAbove: 1500, expressFee: 200, advancePct: 50,
       heroTitle: 'Print anything. Order in minutes.', heroText: 'Choose your product and paper, upload your design and pay online. Delivered across Kerala and India.' },
@@ -388,6 +392,12 @@ export function seed() {
     { id: 'Q-' + S.nextQuote++, name: demo.name, email: demo.email, phone: demo.phone, product: 'Wedding cards with foil + envelope', qty: 300, details: 'Square 6 × 6 in, gold foil, matching envelope.', files: [], status: 'sent', price: 21000, validUntil: now + 10 * DAY, adminNote: 'Includes envelopes and gold foiling on front. 7 working days.', at: now - 2 * DAY },
   );
   S.tickets.push({ id: 'T-1', email: demo.email, name: demo.name, subject: 'Change delivery address for PO-1005', msg: 'Please deliver to our new office.', status: 'open', at: now - DAY });
+  // WhatsApp / walk-in service enquiries (thesis, design / DTP…) logged from the dashboard
+  const inDays = (n) => { const d = new Date(now + n * DAY); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  S.enquiries.push(
+    { id: 'E-' + S.nextEnquiry++, name: 'Dr. Anjali R', phone: '+91 90000 66666', service: 'Thesis', source: 'WhatsApp', note: 'MD thesis, 140 pages: typing corrections + 3 rexine copies with gold title', expected: inDays(3), status: 'progress', at: now - 2 * DAY },
+    { id: 'E-' + S.nextEnquiry++, name: 'Rahul K', phone: '+91 90000 77777', service: 'Record book', source: 'Walk-in', note: 'MBBS record book, 2 copies, spiral', expected: inDays(1), status: 'new', at: now - DAY / 3 },
+  );
   S.activity.push({ at: now - DAY, who: 'System', what: 'Demo data created' });
   return S;
 }

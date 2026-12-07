@@ -88,3 +88,16 @@ test('WhatsApp ready link: Indian numbers get +91, message is "Print #N is ready
   assert.equal(D.readyWhatsAppLink({ token: 3, phone: '' }), null);
   assert.equal(D.readyWhatsAppLink({ token: 3, phone: '123' }), null);
 });
+
+test('print type and copies: A3 Express is tagged, old "kind" values still work, copies are kept in range', async () => {
+  const a = await SV.createJob({ fileIds: [await upload()], printType: 'a3x', copies: '25' });
+  assert.equal(a.printType, 'a3x'); assert.equal(a.a3, true); assert.equal(a.copies, 25);
+  assert.equal(D.printTypeLabel(a), 'A3 Express');
+  const b = await SV.createJob({ fileIds: [await upload()], printType: 'fsc', copies: '0' });
+  assert.equal(D.printTypeLabel(b), 'Foolscap Colour'); assert.equal(b.copies, 1); assert.equal(b.a3, false);
+  const old = await SV.createJob({ fileIds: [await upload()], kind: 'a3' });
+  assert.equal(old.printType, 'a3x'); assert.equal(old.a3, true);
+  assert.equal(D.printTypeLabel({ kind: 'bw' }), 'A4 B&W');
+  const big = await SV.createJob({ fileIds: [await upload()], printType: 'nonsense', copies: '99999' });
+  assert.equal(big.printType, 'unsure'); assert.equal(big.copies, D.MAX_COPIES);
+});

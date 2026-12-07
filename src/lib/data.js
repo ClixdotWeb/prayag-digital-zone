@@ -437,7 +437,14 @@ const SAMPLE_LIBRARY = [
 ];
 
 const OPERATORS = ['Suresh', 'Fathima', 'Arun', 'Nikhil'];
-const MACHINES = ['Offset — Heidelberg SM52', 'Digital — Konica C4080', 'Large format — Roland', 'Die cutter', 'Lamination unit'];
+
+/* ===== Our machines: the big machine cards on the website (photos in public/img/machines/<id>.jpg) ===== */
+const BIG_MACHINES = [
+  { id: 'colour-press', name: 'Colour production press', desc: 'Sharp, consistent digital colour for cards, brochures and posters.' },
+  { id: 'lamination', name: 'Lamination', desc: 'Gloss and matt lamination that protects and finishes your prints.' },
+  { id: 'cutting', name: 'Cutting', desc: 'Precise trimming so every piece comes out exact.' },
+  { id: 'digital-press', name: 'Digital printing & copying', desc: 'Fast short runs, copies and finished booklets.' },
+];
 
 /* ===== "Also in our shop": small machine cards under the big machine photos (homepage) =====
    Add, remove or reorder freely. photo = put the real photo at that path (any size; cropped to fit).
@@ -450,6 +457,10 @@ const SHOP_MACHINES = [
   { name: 'Binding Machine', desc: 'Spiral, wiro & hard binding', photo: '/img/machines/small/binding.jpg', href: '/book-binding' },
   { name: 'Badge Making Machine', desc: 'Button & pin badges', photo: '/img/machines/small/badge.jpg', href: '/product/button-badges' },
 ];
+/** Machines staff assign jobs to (production screen, dashboard): the same list as "Our machines" on the website. */
+const MACHINES = [...BIG_MACHINES, ...SHOP_MACHINES].map((m) => m.name);
+/** Old demo machine names in saved data → the real machine they stand for. */
+const OLD_MACHINES = { 'Offset — Heidelberg SM52': 'Colour production press', 'Digital — Konica C4080': 'Digital printing & copying', 'Large format — Roland': 'Colour production press', 'Die cutter': 'Cutting', 'Lamination unit': 'Lamination' };
 
 /* ===== Shop contact (used on the Book Binding page) ===== */
 const SHOP = {
@@ -519,4 +530,4 @@ const SERVICE_PAGES = [
     keywords: 'book binding bind rexine hard perfect soft spiral wiro thesis dissertation project report record book office file cover lettering gold' },
 ];
 
-export { SHOP_MACHINES, DESIGN_YEARS, DESIGN_EXPERIENCE, DESIGN_WA_TEXT, DESIGN_SERVICES, DESIGN_GALLERY, DESIGN_HELP_ON, THESIS_WA_TEXT, THESIS_SERVICES, THESIS_USES, THESIS_GALLERY, OFFSET_CARD, OFFSET_SHEETS, OFFSET_READY_DAYS, SHOP, SERVICE_PAGES, BINDING_TYPES, BINDING_USES, BINDING_GALLERY, STAGES, CATEGORIES, CERTIFICATE_PAPERS, ENVELOPE_SIZES, PRODUCTS, PHOTO_IDS, SERVICE_GROUPS, HIGHLIGHTS, SEED_COUPONS, SAMPLE_LIBRARY, OPERATORS, MACHINES };
+export { BIG_MACHINES, OLD_MACHINES, SHOP_MACHINES, DESIGN_YEARS, DESIGN_EXPERIENCE, DESIGN_WA_TEXT, DESIGN_SERVICES, DESIGN_GALLERY, DESIGN_HELP_ON, THESIS_WA_TEXT, THESIS_SERVICES, THESIS_USES, THESIS_GALLERY, OFFSET_CARD, OFFSET_SHEETS, OFFSET_READY_DAYS, SHOP, SERVICE_PAGES, BINDING_TYPES, BINDING_USES, BINDING_GALLERY, STAGES, CATEGORIES, CERTIFICATE_PAPERS, ENVELOPE_SIZES, PRODUCTS, PHOTO_IDS, SERVICE_GROUPS, HIGHLIGHTS, SEED_COUPONS, SAMPLE_LIBRARY, OPERATORS, MACHINES };

@@ -9,7 +9,7 @@ import { CATEGORIES } from '@/lib/data';
 import { allProducts, inCat } from '@/lib/core';
 import { getRole, setRole, STAFF_ROLES } from '@/lib/roles';
 
-export const roleOf = (path) => (path.startsWith('/admin') ? 'admin' : path.startsWith('/production') ? 'production' : 'customer');
+export const roleOf = (path) => (path.startsWith('/admin') ? 'admin' : 'customer');
 // View as: the customer site, or one of the staff roles (Owner, Front office, Accounts, Production). Prototype only — see lib/roles.js.
 const ROLES = [['customer', 'Customer', '/'], ...Object.entries(STAFF_ROLES).map(([k, r]) => [k, r.label, r.home])];
 /** Which entry of the View as menu is current: the customer site, or the saved staff role on admin/production pages. */
@@ -74,7 +74,6 @@ export default function Header() {
   const customer = role === 'customer';
   let nav;
   if (role === 'admin') nav = [link('/admin/dashboard', 'Admin panel', 'admin'), link('/print-queue', 'Print queue', 'print-queue'), link('/', 'View website', '')];
-  else if (role === 'production') nav = [link('/production', 'Job queue', 'production'), link('/print-queue', 'Print queue', 'print-queue')];
   else nav = [
     link('/', 'Home', undefined),
     <div key="products" className={`pf-drop${seg === 'products' || seg === 'product' ? ' active' : ''}${prodOpen ? ' sub-open' : ''}`}>

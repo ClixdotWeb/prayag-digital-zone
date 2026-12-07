@@ -24,7 +24,7 @@ export default function Invoice({ params }) {
         </tbody></table>
         <div style={{ maxWidth: 320, marginLeft: 'auto', marginTop: 10 }}>
           <div className="kv"><span>Subtotal</span><span>{inr(t.sub)}</span></div>
-          {t.disc > 0 && <div className="kv"><span>Discount ({t.coupon})</span><span>− {inr(t.disc)}</span></div>}
+          {t.disc > 0 && <div className="kv"><span>Offer ({t.coupon})</span><span>− {inr(t.disc)}</span></div>}
           {intra ? <><div className="kv"><span>CGST {st.gstPct / 2}%</span><span>{inr(t.gst / 2)}</span></div><div className="kv"><span>SGST {st.gstPct / 2}%</span><span>{inr(t.gst / 2)}</span></div></>
             : <div className="kv"><span>IGST {st.gstPct}%</span><span>{inr(t.gst)}</span></div>}
           <div className="kv"><span>Delivery</span><span>{inr(t.delivery)}</span></div>

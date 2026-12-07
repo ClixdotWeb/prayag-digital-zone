@@ -47,7 +47,7 @@ export default function Checkout() {
         </div>
         <div className="card price-box"><h2>Order summary</h2>
           {S.cart.map((i) => <div className="kv" key={i.id}><span>{i.name} × {i.qty}{i.kind !== 'print' && i.files?.some((f) => f.side) && <small className="muted" style={{ display: 'block' }}>{filesSummary(i.files)}</small>}</span><span>{inr(i.total)}</span></div>)}
-          {t.disc > 0 && <div className="kv"><span>Coupon {t.coupon}</span><span>− {inr(t.disc)}</span></div>}
+          {t.disc > 0 && <div className="kv"><span>Offer {t.coupon}</span><span>− {inr(t.disc)}</span></div>}
           <div className="kv"><span>GST {st.gstPct}%</span><span>{inr(t.gst)}</span></div>
           <div className="kv"><span>Delivery</span><span>{t.delivery ? inr(t.delivery) : 'Free'}</span></div>
           <div className="kv total"><span>Total</span><span>{inr(t.total)}</span></div>

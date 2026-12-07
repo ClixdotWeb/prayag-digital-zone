@@ -8,3 +8,6 @@ node_modules
 # Instant print uploads (customer files)
 uploads/
 data/*.tmp
+
+# Tutorial videos (large; copy them onto each server, or host on YouTube)
+public/tutorials/*.mp4

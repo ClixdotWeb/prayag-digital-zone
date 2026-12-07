@@ -2,14 +2,10 @@
 // "Our machines" gallery. Drop real photos into public/img/machines/<id>.jpg — until then a placeholder shows.
 import Link from 'next/link';
 import { useState } from 'react';
-import { SHOP_MACHINES } from '@/lib/data';
+import { BIG_MACHINES, SHOP_MACHINES } from '@/lib/data';
 
-export const MACHINES = [
-  { id: 'colour-press', name: 'Colour production press', desc: 'Sharp, consistent digital colour for cards, brochures and posters.' },
-  { id: 'lamination', name: 'Lamination', desc: 'Gloss and matt lamination that protects and finishes your prints.' },
-  { id: 'cutting', name: 'Cutting', desc: 'Precise trimming so every piece comes out exact.' },
-  { id: 'digital-press', name: 'Digital printing & copying', desc: 'Fast short runs, copies and finished booklets.' },
-];
+// The machine lists live in lib/data.js (BIG_MACHINES, SHOP_MACHINES), shared with the production screen and dashboard.
+export const MACHINES = BIG_MACHINES;
 
 function Shot({ m, src }) {
   const [missing, setMissing] = useState(false);

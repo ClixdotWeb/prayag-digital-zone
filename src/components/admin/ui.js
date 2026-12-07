@@ -5,6 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { change, dayKey, parseDay, period, RANGES } from '@/lib/metrics';
 import { downloadCsv } from '@/lib/actions';
+import DateField from '@/components/ui/DateField';
+import { tutorialFor } from '@/lib/tutorials';
 
 /* ---------- Filters live in the URL, so links (KPI cards) and the back button work ---------- */
 export function useQuery() {
@@ -43,15 +45,24 @@ export function RangePicker({ def = '7d' }) {
         ))}
       </div>
       {key === 'custom' && <span className="adm-dates">
-        <input type="date" aria-label="From" value={get('from', p.from)} max={get('to', p.to)} onChange={(e) => e.target.value && set({ from: e.target.value })} />
+        <DateField ariaLabel="From" required value={get('from', p.from)} max={get('to', p.to)} onChange={(v) => v && set({ from: v })} />
         <span className="muted">to</span>
-        <input type="date" aria-label="To" value={get('to', p.to)} min={get('from', p.from)} onChange={(e) => e.target.value && set({ to: e.target.value })} />
+        <DateField ariaLabel="To" required value={get('to', p.to)} min={get('from', p.from)} onChange={(v) => v && set({ to: v })} />
       </span>}
       <span className="small muted adm-range-lbl">{fmtDay(p.start)}{p.days > 1 ? ` – ${fmtDay(p.end - 1)}` : ''}</span>
     </div>
   );
 }
 const fmtDay = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** "Watch how this works" — opens the tutorial chapter for this admin page (lib/tutorials.js), if there is one. */
+export function HowTo({ page }) {
+  const t = tutorialFor(page);
+  if (!t || page === 'help') return null;
+  return <Link className="btn btn-sm tut-how" href={`/admin/help?ch=${t.id}`} title={t.title}>
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M10 8.5v7l6-3.5-6-3.5Z" fill="currentColor" stroke="none" /></svg>
+    Watch how this works</Link>;
+}
 
 export function PageHead({ title, sub, children }) {
   return <div className="adm-head"><div><h1>{title}</h1>{sub && <p className="muted small">{sub}</p>}</div>{children && <div className="adm-head-acts">{children}</div>}</div>;
@@ -60,21 +71,22 @@ export function PageHead({ title, sub, children }) {
 /**
  * KPI card. prev → shows the change vs the previous period. good: 'up' | 'down' (which direction is good news).
  */
-export function Kpi({ label, value, href, prev, fmt = (v) => v, raw, good = 'up', sub, p, tone }) {
+export function Kpi({ label, value, href, prev, fmt = (v) => v, raw, good = 'up', sub, p, tone, minBase = 10, icon }) {
   let delta = null;
-  if (prev !== undefined && p) {
-    const c = change(raw ?? value, prev);
+  if (prev !== undefined && p && (raw ?? value) !== prev) { // no change → no comparison line (less noise)
+    // Below minBase the previous value is too small for a meaningful %: show the plain difference ("+2 vs yesterday").
+    const c = change(raw ?? value, prev, minBase);
     const goodNews = c.dir === 'flat' ? null : (c.dir === good);
     delta = (
       <span className={`kpi-delta ${goodNews === null ? '' : goodNews ? 'good' : 'bad'}`}>
         <span aria-hidden="true">{c.dir === 'up' ? '▲' : c.dir === 'down' ? '▼' : '='}</span>{' '}
         <span className="sr-only">{c.dir === 'up' ? 'up' : c.dir === 'down' ? 'down' : 'same'} </span>
-        {c.dir === 'flat' ? 'same' : c.pct !== null ? `${Math.abs(c.pct)}%` : fmt(Math.abs(c.diff))} vs {prevLabel(p)}
+        {c.dir === 'flat' ? 'same' : c.pct !== null ? `${Math.abs(c.pct)}%` : `${c.diff > 0 ? '+' : '−'}${fmt(Math.abs(c.diff))}`} vs {prevLabel(p)}
       </span>
     );
   }
   const body = <>
-    <span className="kpi-l">{label}</span>
+    <span className="kpi-l">{icon && <span className="kpi-ico" aria-hidden="true">{icon}</span>}{label}</span>
     <span className="kpi-v">{fmt(raw ?? value)}</span>
     {delta}{sub && <span className="kpi-sub">{sub}</span>}
   </>;
@@ -129,8 +141,8 @@ export function DataList({ rows, columns, search, searchLabel = 'Search', filter
           </select></label>
       ))}
       {date && <span className="adm-filter adm-dates"><span>Date</span>
-        <input type="date" aria-label="From date" value={from} onChange={(e) => set({ from: e.target.value })} />
-        <input type="date" aria-label="To date" value={to} onChange={(e) => set({ to: e.target.value })} /></span>}
+        <DateField ariaLabel="From date" placeholder="From" value={from} max={to || undefined} onChange={(v) => set({ from: v })} />
+        <DateField ariaLabel="To date" placeholder="To" value={to} min={from || undefined} onChange={(v) => set({ to: v })} /></span>}
       {sortable.length > 0 && <label className="adm-filter adm-sort-sel"><span>Sort</span>
         <select value={sc ? `${sk}:${sd}` : ''} onChange={(e) => set({ sort: e.target.value })}>
           {!sc && <option value="">Default</option>}
