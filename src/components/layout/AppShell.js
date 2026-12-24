@@ -34,6 +34,8 @@ export default function AppShell({ children }) {
   useAnimations(path, ready);
 
   if (!ready) return <main id="app" />;
+  // Staff sign in: a bare page (no admin menu, no shop header).
+  if (path === '/admin/login') return <main id="app" className="pv-admin">{children}</main>;
   // Admin: own layout (sidebar + top bar); the shop header, footer and WhatsApp button are hidden by CSS (body:has(.adm)).
   if (role === 'admin') return <main id="app" className="pv-admin"><AdminShell>{children}</AdminShell></main>;
   // Inner pages sit on a light page band (Printec-style); role class lets admin/production get their own tweaks.

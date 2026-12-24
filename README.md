@@ -88,11 +88,24 @@ the pages and components do not need to change. Payments (Razorpay), email/SMS/W
 - Roles (`src/lib/roles.js`): Owner — everything; Front office — orders, walk-in orders, customers, support, notifications; Accounts — dashboard figures, payments, refunds, invoices, customers; Production — dashboard and orders (moves jobs on the print floor: operator, machine, next step), no prices or contact details.
 - **Reset demo data** is in Admin → Settings & banners and needs RESET typed to confirm.
 
+### Staff login (`/admin/login`)
+
+Every `/admin` page needs a staff login. `src/proxy.js` checks a signed, HTTP-only cookie on the server before the page is sent; without it you go to `/admin/login`. Sessions last 12 hours; **Sign out** is in the admin top bar.
+
+Accounts live in `.env.local` (and in the server's environment, e.g. Coolify), never in the code:
+
+```
+STAFF_ACCOUNTS="owner@shop.in:owner:LongPassword1;counter@shop.in:front:AnotherPass2"
+STAFF_SESSION_SECRET=<32+ random characters>
+```
+
+`email:role:password`, several separated by `;`; role = `owner | front | accounts | production`; passwords 8+ characters. Each person works in their own role; only the Owner keeps the "View as" switch. Removing an account or changing its role signs that person out. Changing `STAFF_SESSION_SECRET` signs everyone out. 10 wrong tries in 15 minutes from one connection are blocked.
+
 ## Before going live
 
 The role checks in this prototype run in the browser only. They hide menus and block pages for convenience; **they are not security** — anyone can change the role in “View as” or in browser storage, and all data is in localStorage. Before real customer data goes in:
 
-1. **Real staff login**: accounts with hashed passwords (or Google sign-in), secure HTTP-only session cookies, logout, password reset, lockout after failed attempts, and 2-step verification for the Owner.
+1. **Staff login — done for pages** (see "Staff login" above). Still to do: hashed passwords / an accounts screen instead of `.env`, password reset, and 2-step verification for the Owner.
 2. **Server-side role checks on every request**: each API route / server action checks the session's role (the same table as `roles.js`), not just the page. The Production role must get job data **without** prices, phone, email or address from the server — hiding them in the UI is not enough.
 3. **Move data to a database** (replace `load()` / `save()` and `actions.js` with API calls). Today any visitor's browser holds the whole demo store.
 4. **Protect uploaded files**: `/api/print/files/<id>` serves any file to anyone who knows the id. Require a staff session (or the owning customer) and use short-lived signed links.

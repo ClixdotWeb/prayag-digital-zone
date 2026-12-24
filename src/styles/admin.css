@@ -2,7 +2,8 @@
    ADMIN SHELL — sidebar + top bar, dashboard, lists (dark / red brand).
    Loaded after theme-storex.css. Also styles a few shared bits used by /production.
    ===================================================================== */
-body:has(.adm) .pf-head, body:has(.adm) .wa-btn, body:has(.adm) .strip { display: none !important; }
+body:has(.adm) .pf-head, body:has(.adm) .wa-btn, body:has(.adm) .strip,
+body:has(.adm-login) .pf-head, body:has(.adm-login) .wa-btn, body:has(.adm-login) .strip, body:has(.adm-login) footer { display: none !important; }
 body:has(.pv-production) .wa-btn { display: none !important; } /* customer chat button does not belong on the print floor screen */
 body.adm-lock { overflow: hidden; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -561,3 +562,21 @@ a.mf:hover { box-shadow: inset 0 0 0 1px #6b2a2e; }
   .tut-keys { bottom: auto; top: 8px; right: 8px; }
   #app .tut-row button { width: 36px; height: 36px; }
 }
+
+/* ---------- Staff sign in (/admin/login) + signed-in bits in the top bar ---------- */
+.adm-login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: radial-gradient(1200px 600px at 80% -10%, #3a1316 0%, transparent 60%), #120d0e; }
+.adm-login-box { width: min(400px, 100%); display: grid; gap: 14px; padding: 28px 24px 22px; background: #1a1314; border: 1px solid #2a2021; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.adm-login-logo { height: 56px; width: auto; justify-self: center; margin-bottom: 4px; }
+.adm-login h1 { margin: 0; font-size: 24px; text-align: center; }
+.adm-login-box > p { margin: 0; text-align: center; }
+.adm-login .field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: #e8dede; }
+.adm-login input { height: 46px; width: 100%; padding: 0 14px; border-radius: 10px; background: #120d0e; border: 1px solid #3a2c2d; color: #f3eded; font-size: 15px; }
+.adm-login input:focus { outline: none; border-color: var(--y); box-shadow: 0 0 0 3px rgba(200, 30, 40, .25); }
+.adm-login-pw { position: relative; display: block; }
+.adm-login-pw input { padding-right: 70px; }
+#app .adm-login-eye { position: absolute; right: 6px; top: 6px; height: 34px; min-height: 0; padding: 0 10px; border: 0; background: none; color: #cdbfc0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.adm-login-err { margin: 0; padding: 10px 12px; border-radius: 10px; background: #3a1316; color: #ffb3b3; font-size: 14px; }
+#app .adm-login-go { height: 48px; width: 100%; font-size: 16px; margin-top: 4px; }
+.adm-login-help { margin: 0; }
+.adm-me-role { font-size: 13px; font-weight: 600; color: #cdbfc0; padding: 0 12px; height: 40px; display: inline-flex; align-items: center; border: 1px solid #2a2021; border-radius: 999px; white-space: nowrap; }
+#app .adm-signout { margin-left: 8px; white-space: nowrap; }

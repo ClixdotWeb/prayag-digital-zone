@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/StoreProvider';
 import { badges, customerList } from '@/lib/metrics';
-import { can, canOpen, getRole, STAFF_ROLES } from '@/lib/roles';
+import { can, canOpen, getRole, setRole, STAFF_ROLES } from '@/lib/roles';
 import { fmtDate } from '@/lib/core';
 import { RoleMenu } from '@/components/layout/Header';
 
@@ -43,6 +43,26 @@ export const NAV = [
 ];
 const BADGE_HINT = { orders: 'artwork to check', support: 'open tickets' };
 const SIDE_KEY = 'prayag-admin-sidebar';
+
+/* ---------- Signed-in staff member: role lock + Sign out (login itself: /admin/login, src/proxy.js) ---------- */
+function useStaff() {
+  const [me, setMe] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetch('/api/staff/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((m) => {
+      if (!live) return;
+      if (!m) { window.location.replace('/admin/login'); return; }
+      setMe(m);
+    }).catch(() => { /* offline: keep the page; the server still checks every page load */ });
+    return () => { live = false; };
+  }, []);
+  // Only the owner may use "View as"; everyone else always works in their own role.
+  useEffect(() => { if (me && me.role !== 'owner' && getRole() !== me.role) setRole(me.role); });
+  return me;
+}
+async function signOut() {
+  try { await fetch('/api/staff/logout', { method: 'POST' }); } finally { window.location.replace('/admin/login'); }
+}
 
 /* ---------- Global search: order no, customer name, phone ---------- */
 function GlobalSearch({ S }) {
@@ -94,6 +114,7 @@ export default function AdminShell({ children }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const me = useStaff();
   const role = getRole();
   const tab = path.split('/')[2] || 'dashboard';
   const current = tab === 'order' || tab === 'new-order' ? 'orders' : tab;
@@ -148,7 +169,8 @@ export default function AdminShell({ children }) {
           {canOpen('order') ? <GlobalSearch S={S} /> : <span className="adm-gs-spacer" />}
           {/* "New order" (walk-in / phone orders) only on the Orders page */}
           {tab === 'orders' && can('editOrders') && canOpen('new-order') && <Link href="/admin/new-order" className="btn btn-primary adm-new"><AIcon name="plus" /><span>New order</span></Link>}
-          <RoleMenu />
+          {me?.role === 'owner' ? <RoleMenu /> : me && <span className="adm-me-role">{STAFF_ROLES[me.role].label}</span>}
+          {me && <button type="button" className="btn btn-sm adm-signout" onClick={signOut} title={`Signed in as ${me.email}`}>Sign out</button>}
         </header>
         <div className="adm-content"><Suspense fallback={null}>{children}</Suspense></div>
       </div>
