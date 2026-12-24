@@ -29,7 +29,30 @@ Set these in **Configuration > Environment Variables** (not build-time; runtime 
 PRINT_QUOTE_SECRET=<long random string>
 PRINT_ADMIN_KEY=<the key an admin types in Admin > Print rates>
 PRINT_STAFF_KEY=<the key staff type to open the Print queue; optional, falls back to PRINT_ADMIN_KEY>
+STAFF_SESSION_SECRET=<long random string, at least 32 characters>
+STAFF_ACCOUNTS=<the staff logins; see below>
 ```
+
+### Staff logins for the admin panel
+
+`/admin` is closed unless the visitor has a valid staff session, so these two are
+required before anyone can open it.
+
+`STAFF_ACCOUNTS` holds one account per line (or separated by `;`), in the form
+`email:role:password`. The password is everything after the second `:`, so it may
+contain `:` itself, and must be at least 8 characters. Lines starting with `#` and
+malformed lines are skipped. Roles are `owner`, `front`, `accounts` and `production`.
+
+```
+STAFF_ACCOUNTS=owner@example.com:owner:a-long-password
+front@example.com:front:another-long-password
+```
+
+Adding a line adds a login; removing one (or changing its role) ends that person's
+session immediately. Sessions are signed cookies that last 12 hours, and login is
+rate-limited to 10 tries per 15 minutes per connection.
+
+Changing `STAFF_SESSION_SECRET` signs everyone out. Keep both values out of git.
 
 Generate the secret with:
 
