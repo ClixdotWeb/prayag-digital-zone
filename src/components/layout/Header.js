@@ -101,7 +101,7 @@ export default function Header() {
         <Link href="/products" className="pf-mi-all">View all <Icon name="arrow" className="ico" /></Link>
       </div></div>
     </div>,
-    link('/print', 'Print now', 'print'), link('/send', 'Send files', 'send'), link('/samples', 'Samples', 'samples'), link('/page/about', 'About', 'page'),
+    link('/print', 'Print now', 'print'), link('/page/about', 'About', 'page'),
     <div key="sl" className="pf-sm-links">
       <Link href="/products"><Icon name="search" /> Search products</Link>
       <Link href="/wishlist"><HeartIcon className="ico" size={undefined} /> Wishlist{ready && S.wishlist.length > 0 && <span className="badge">{S.wishlist.length}</span>}</Link>
@@ -118,7 +118,7 @@ export default function Header() {
     <header className={`topbar pf-head${scrolled ? ' scrolled' : ''}${menu ? ' menu-open' : ''}${clear ? ' pf-clear' : ''}`} ref={bar}>
       <div className="wrap pf-in">
         <Link href="/" className="logo" aria-label="Prayag Digital Zone home">
-          <img className="logo-img" src="/img/logo-light.png" alt="Prayag Digital Zone — the ultimate printing solution" width="439" height="300" />
+          <img className="logo-img" src="/img/logo-wide.png" alt="Prayag Digital Zone — the ultimate printing solution" width="1227" height="296" />
         </Link>
         <nav className="pf-nav" id="mainnav">{nav}</nav>
         <div className="pf-right">

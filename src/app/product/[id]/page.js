@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { use } from 'react';
 import { useApp } from '@/context/StoreProvider';
 import { CATEGORIES, DESIGN_HELP_ON } from '@/lib/data';
-import { calc, inr, isChoice, MAX_FILE_MB, missingSides, needsQuote, normQty, numVal, priced, product, qtyOptions, quoteReason, readyText, round2, SIDE_LABEL, sideMode, visible } from '@/lib/core';
+import { calc, choiceOff, inr, isChoice, MAX_FILE_MB, missingSides, needsQuote, normQty, numVal, priced, product, qtyOptions, quoteReason, readyText, round2, SIDE_LABEL, sideMode, visible } from '@/lib/core';
 import { addCfgFiles, addSlotFiles, addToCart, buyNow, initCfg, pickOption, removeCfgFile, removeSideFile, removeSlotFile, requestQuote, setCfg, setDim, setField, setSideFile, toggleWish } from '@/lib/actions';
 import { HeartIcon, Photo } from '@/components/ui/Icon';
 import { Drop, FileCard, SideBox } from '@/components/ui/Files';
@@ -81,7 +81,8 @@ function Field({ p, g, cfg }) {
         {g.hint && <div className="muted small" style={{ marginBottom: 6 }}>{g.hint}</div>}
         <div className="chips">{g.choices.map((c, i) => {
           const on = g.multi ? (cfg.sel[g.key] || []).includes(i) : cfg.sel[g.key] === i;
-          return <button key={c.label} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => pickOption(p, g.key, i)}>{c.label}</button>;
+          const off = choiceOff(c, cfg.sel);
+          return <button key={c.label} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} disabled={off} title={off ? 'Not available with this paper thickness' : undefined} onClick={() => pickOption(p, g.key, i)}>{c.label}</button>;
         })}</div>
         {isCustom && <div className="row" style={{ marginTop: 8 }}>
           <label className="field" style={{ flex: 1 }}>Width (mm)<input type="number" min="50" max="1500" value={cfg.custom.w} onChange={(e) => setCfg('w', e.target.value)} /></label>
@@ -192,15 +193,15 @@ export default function ProductPage({ params }) {
           {p.options.filter((g) => visible(g, cfg.sel) && !(sided && g.key === 'notes')).map((g) => <Field key={g.key} p={p} g={g} cfg={cfg} />)}
           <div className="ps-opt">
             <div className="ps-lbl">{quoteOnly ? 'Quantity / copies' : 'Quantity'}</div>
-            {!quoteOnly && p.qtyPicks && !p.qtyFixed ? (
+            {p.qtyPicks && !p.qtyFixed && (!quoteOnly || p.maxQty) ? (
               // Typed quantity with quick picks (certificates, booklets); booklets round up to even numbers (A5 prints 2 per sheet).
               <>
                 <div className="row ps-numpick">
-                  <input type="number" inputMode="numeric" min={p.minQty} step={p.qtyStep} placeholder={`Min ${p.minQty}`} aria-label="Quantity" value={cfg.qty} onChange={(e) => setCfg('qty', e.target.value)} />
+                  <input type="number" inputMode="numeric" min={p.minQty} max={p.maxQty} step={p.qtyStep} placeholder={`Min ${p.minQty}`} aria-label="Quantity" value={cfg.qty} onChange={(e) => setCfg('qty', e.target.value)} />
                   <div className="chips">{qtyOptions(p).map((q) => <button key={q} type="button" className={`chip ${+cfg.qty === q ? 'on' : ''}`} aria-pressed={+cfg.qty === q} onClick={() => setCfg('qty', q)}>{q}</button>)}</div>
                 </div>
                 {parseInt(cfg.qty, 10) > 0 && normQty(p, cfg.qty) !== parseInt(cfg.qty, 10) && (
-                  <p className="small ps-warn">{parseInt(cfg.qty, 10) < p.minQty ? `The minimum is ${p.minQty}` : `Quantities are in steps of ${p.qtyStep}${p.qtyStepWhy ? ` (${p.qtyStepWhy})` : ''}`}, so we&apos;ll make it {normQty(p, cfg.qty)}.</p>)}
+                  <p className="small ps-warn">{parseInt(cfg.qty, 10) < p.minQty ? `The minimum is ${p.minQty}` : p.maxQty && parseInt(cfg.qty, 10) > p.maxQty ? `The maximum online is ${p.maxQty} (ask for a quote for more)` : `Quantities are in steps of ${p.qtyStep}${p.qtyStepWhy ? ` (${p.qtyStepWhy})` : ''}`}, so we&apos;ll make it {normQty(p, cfg.qty)}.</p>)}
               </>
             ) : quoteOnly
               ? <input className="ps-qty" type="number" inputMode="numeric" min="1" placeholder="How many?" aria-label="Quantity" value={cfg.qty} onChange={(e) => setCfg('qty', e.target.value)} />

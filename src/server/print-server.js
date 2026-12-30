@@ -103,7 +103,7 @@ export async function priceOnServer(input) {
   const fileIds = Array.isArray(input.fileIds) ? input.fileIds.slice(0, 50) : [];
   const metas = [];
   for (const id of fileIds) metas.push(await getFileMeta(id));
-  const opts = { type: input.type, side: input.side, size: input.size, gsm: input.gsm, copies: input.copies, manualQty: input.manualQty, pageCounts: metas.map((m) => m.pages) };
+  const opts = { type: input.type, side: input.side, size: input.size, gsm: input.gsm, material: input.material, copies: input.copies, manualQty: input.manualQty, pageCounts: metas.map((m) => m.pages) };
   const price = calculatePrice(opts, await readRates());
   if (!price.ok) throw new PrintError('bad_options', price.error);
   return { price, metas, fileIds };

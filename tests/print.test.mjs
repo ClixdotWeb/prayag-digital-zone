@@ -189,3 +189,29 @@ test('admin key is required to save rates', () => {
   assert.throws(() => SV.checkAdminKey('wrong'), { code: 'bad_admin_key' });
   assert.doesNotThrow(() => SV.checkAdminKey('right-key'));
 });
+
+test('B&W paper size and thickness: A4 / 70 GSM is the base, others add their extra per printed side', () => {
+  const RX = { ...R, bw: { ...R.bw, extra: { size: { A4: 0, A3: 150, Legal: 50 }, gsm: { 70: 0, 80: 20, 100: 50 } } } };
+  const run = (o) => P.calculatePrice({ type: 'bw', side: 'single', pageCounts: [10], copies: 1, ...o }, RX);
+  assert.equal(run({}).total, 10 * 200);                                  // no size / GSM sent = A4, 70 GSM
+  assert.equal(run({ size: 'A4', gsm: 70 }).total, 10 * 200);
+  assert.equal(run({ size: 'A3', gsm: 70 }).total, 10 * (200 + 150));
+  assert.equal(run({ size: 'Legal', gsm: 100 }).total, 10 * (200 + 50 + 50));
+  assert.equal(run({ size: 'A4', gsm: 80 }).options.gsm, 80);
+  assert.equal(run({ size: 'A5' }).ok, false);                            // not offered for B&W
+  assert.equal(run({ gsm: 130 }).ok, false);
+  assert.equal(P.calculatePrice({ type: 'bw', side: 'single', pageCounts: [10], copies: 1, size: 'A3' }, R).total, 10 * 200); // card without extras = no extra
+  assert.deepEqual(P.validateRates({ ...RX, bw: { ...RX.bw, extra: { size: { A3: -5 } } } }).length > 0, true);
+});
+
+test('Colour: A3 Express / A3 / A4, 70–300 GSM, Maplitho base with Art paper extra', () => {
+  const card = JSON.parse(JSON.stringify(REAL_RATES));
+  const run = (o) => P.calculatePrice({ type: 'colour', side: 'single', pageCounts: [10], copies: 1, size: 'A4', gsm: 130, ...o }, card);
+  for (const size of P.SIZES) for (const gsm of P.GSMS) assert.equal(run({ size, gsm }).ok, true, `${size} ${gsm}`);
+  const base = run({}).total;
+  assert.equal(run({ material: 'maplitho' }).total, base);                 // no material sent = Maplitho
+  assert.equal(run({ material: 'art' }).total, base + 10 * card.colour.extra.material.art);
+  assert.equal(run({ material: 'glossy' }).ok, false);
+  assert.equal(run({ size: 'A5' }).ok, false);
+  assert.deepEqual(P.describePrint(run({ size: 'A3', material: 'art' }).options).slice(0, 3), ['A3 Express', '130 GSM', 'Art paper']);
+});

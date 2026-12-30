@@ -3,12 +3,13 @@
 // Shown in admin order detail and on the production screen (amount only when showMoney).
 import { fileSize, money } from '@/lib/core';
 import { downloadFile } from '@/lib/actions';
+import { MATERIAL_LABEL, SIZE_LABEL } from '@/lib/print-pricing';
 
 export const isPrintJob = (it) => it.kind === 'print' && !!it.print;
 
 export function printLabel(o) {
-  if (o.type === 'bw') return 'B&W A4';
-  return o.size === 'A3' ? 'Colour A3 Express' : `Colour ${o.size}`;
+  if (o.type === 'bw') return `B&W ${o.size || 'A4'}`;
+  return `Colour ${SIZE_LABEL[o.size] || o.size}`;
 }
 
 export default function PrintJob({ it, showMoney }) {
@@ -16,7 +17,7 @@ export default function PrintJob({ it, showMoney }) {
   const files = it.files.filter((f) => !f.superseded);
   const facts = [
     ['Service', printLabel(o)],
-    ...(o.type === 'colour' ? [['Paper', `${o.gsm} GSM`]] : []),
+    ['Paper', `${o.gsm || 70} GSM${o.type === 'colour' ? ` · ${MATERIAL_LABEL[o.material || 'maplitho']}` : ''}`],
     ['Sides', o.side === 'double' ? 'Double side' : 'Single side'],
     ['Pages', q.manual ? '—' : q.pages.toLocaleString('en-IN')],
     ['Copies', q.copies.toLocaleString('en-IN')],

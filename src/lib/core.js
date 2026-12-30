@@ -49,6 +49,19 @@ export function product(id) {
 export const isChoice = (g) => !g.type;
 /** A field with showIf only shows for some choices of another group. */
 export const visible = (g, sel) => !g.showIf || (g.showIf.in || []).includes(sel?.[g.showIf.key] ?? 0);
+/** A choice with offIf can't be picked while another group has one of those choices (e.g. 275 MIC: no Matte / Gloss). */
+export const choiceOff = (c, sel) => !!c?.offIf && (c.offIf.in || []).includes(sel?.[c.offIf.key] ?? 0);
+/** Move any single-choice pick that just became unavailable to the first choice still allowed. */
+export function fixOff(p, sel) {
+  for (const g of p.options) {
+    if (!isChoice(g) || g.multi || !g.choices) continue;
+    const cur = sel[g.key] ?? g.default ?? 0;
+    if (!choiceOff(g.choices[cur], sel)) continue;
+    const ok = g.choices.findIndex((c) => !choiceOff(c, sel));
+    if (ok >= 0) sel[g.key] = ok;
+  }
+  return sel;
+}
 /** Priced products have a base price. Products without one show "Get a quote" until admin sets it. */
 export const priced = (p) => typeof p.base === 'number' && p.base > 0;
 /** True when the product, or any selected choice, has no rate yet (or the options need staff to check them). */
@@ -90,6 +103,7 @@ export function normQty(p, q) {
     const next = p.qtyPicks.find((x) => x >= n);
     n = next ?? Math.ceil(n / (p.step || 1)) * (p.step || 1);
   }
+  if (p.maxQty) n = Math.min(n, p.maxQty); // e.g. stickers: up to 500 online, more via a quote
   return n;
 }
 /** Delivery-time text: "Ready in 5–7 working days" (outside-press items) or from `days`. */
@@ -107,6 +121,7 @@ export const sidesGroup = (p) => p.options.find((g) => g.key === 'sides' && isCh
 export function sideMode(p, sel) {
   const g = sidesGroup(p);
   if (!g || !visible(g, sel)) return null;
+  if (p.oneUpload) return 'single'; // e.g. brochures: one design file covers both sides, no separate Back upload
   return /double/i.test(g.choices[sel?.[g.key] ?? g.default ?? 0]?.label || '') ? 'double' : 'single';
 }
 /** Sides still missing a file before the customer can order: Front always, Back too when double-sided. */
@@ -189,10 +204,11 @@ export function describe(p, sel, custom, fields) {
     if (g.type === 'text' || g.type === 'number') { const v = String(fields?.[g.key] ?? '').trim(); return v ? `${g.specLabel || g.label}: ${v}` : null; }
     if (g.type === 'dims') { const v = fields?.[g.key] || {}; return v.w && v.h ? `${g.label}: ${v.w} × ${v.h} ${v.unit || g.unit || ''}`.trim() : null; }
     if (g.multi) {
-      const v = (sel[g.key] || []).map((i) => g.choices[i].label);
+      const v = (sel[g.key] || []).map((i) => g.choices[i]?.label).filter(Boolean);
       return v.length ? `${g.label}: ${v.join(', ')}` : null;
     }
     const c = g.choices[sel[g.key] ?? g.default ?? 0];
+    if (!c) return null;
     if (c.custom) return `${g.label}: Custom ${custom?.w} × ${custom?.h} mm`;
     return `${g.specLabel || g.label}: ${c.label}`;
   }).filter(Boolean);
@@ -358,8 +374,8 @@ export function seed() {
     S.orders.push(o);
     return o;
   };
-  mk(cust[2], [['stickers', { scoring: 1 }, 2000], ['flyers', {}, 500]], 10, 12, { courier: 'DTDC', tracking: 'D12345678' });
-  mk(cust[0], [['visiting-cards', { paper: 4, lamination: 3, finishing: [1] }, 500]], 10, 9, { courier: 'India Post', tracking: 'EK123456789IN' });
+  mk(cust[2], [['stickers', {}, 500], ['flyers', {}, 500]], 10, 12, { courier: 'DTDC', tracking: 'D12345678' });
+  mk(cust[0], [['visiting-cards', { paper: 3, lamination: 3, finishing: [1] }, 500]], 10, 9, { courier: 'India Post', tracking: 'EK123456789IN' });
   mk(cust[1], [['booklets', {}, 100, { pages: 16 }]], 6, 6, { operator: 'Fathima', machine: MACHINES[0], prodNotes: 'Use client-supplied Pantone 186C for logo.' });
   mk(cust[4], [['posters', {}, 50], ['visiting-cards', {}, 300]], 4, 4, { operator: 'Suresh', machine: MACHINES[1] });
   mk(cust[0], [['brochures', { gsm: 1, lamination: 1 }, 250]], 8, 5, { courier: 'DTDC', tracking: 'D98765432' });

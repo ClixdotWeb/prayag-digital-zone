@@ -4,7 +4,7 @@
 // the pages and components do not need to change.
 import { STAGES } from './data';
 import {
-  store, DAY, DEMO_USER, inr, round2, uid, sum, product, defaultSel, defaultFields, normQty, sideMode, missingSides, SIDE_LABEL, makeItem, repriceItem, totals, describe, isChoice, visible,
+  store, DAY, DEMO_USER, inr, round2, uid, sum, product, defaultSel, defaultFields, normQty, sideMode, missingSides, SIDE_LABEL, makeItem, repriceItem, totals, describe, isChoice, visible, choiceOff, fixOff,
   save, rerender, resetDemo, setStatus, notify, log, toast,
 } from './core';
 import { session, navigate, openCart, closeCart, openPay } from './session';
@@ -24,7 +24,11 @@ export function pickOption(p, key, i) {
   if (g.multi) {
     const arr = cfg.sel[g.key] || [];
     cfg.sel[g.key] = arr.includes(i) ? arr.filter((x) => x !== i) : [...arr, i];
-  } else cfg.sel[g.key] = i;
+  } else {
+    if (choiceOff(g.choices[i], cfg.sel)) return;
+    cfg.sel[g.key] = i;
+  }
+  fixOff(p, cfg.sel);
   rerender();
 }
 export function setCfg(field, value) {
@@ -54,7 +58,7 @@ export function requestQuote(p) {
   const details = [...lines, ...slotNames].join('\n');
   session.quoteFiles = [...files];
   const qs = new URLSearchParams({ product: p.id, details });
-  if (parseInt(cfg.qty, 10) > 0) qs.set('qty', String(parseInt(cfg.qty, 10)));
+  if (parseInt(cfg.qty, 10) > 0) qs.set('qty', String(p.maxQty ? normQty(p, cfg.qty) : parseInt(cfg.qty, 10))); // keep within min–max (e.g. letterheads 100–1000)
   navigate('/quote?' + qs.toString());
 }
 export function addCfgFiles(recs) { session.cfg.files.push(...recs); toast(`${recs.length} file(s) uploaded`); rerender(); }

@@ -35,7 +35,7 @@ function Products() {
     document.body.classList.toggle('cd-lock', sheet);
     return () => document.body.classList.remove('cd-lock');
   }, [sheet]);
-  // Search covers name, description, category, option names and choices (e.g. "wiro", "PVC", "flex", "rubber seal").
+  // Search covers name, description, category, option names and choices (e.g. "wiro", "PVC", "flex", "pre-ink seal").
   const words = (p) => [p.name, p.desc, p.keywords, ...p.specs, ...CATEGORIES.filter((c) => inCat(p, c.id)).map((c) => c.name),
     ...p.options.flatMap((g) => [g.label, ...(isChoice(g) ? g.choices.map((c) => c.label) : [])])].join(' ').toLowerCase();
   const matches = (p, q) => q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => words(p).includes(w));

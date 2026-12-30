@@ -42,16 +42,20 @@ const DESIGN_HELP_ON = ['visiting-cards', 'flyers', 'certificates', 'booklets'];
 const CATEGORIES = [
   { id: 'a3-express', name: 'A3 Express Printing', blurb: 'High-quality, high-speed digital printing up to A3 size.' },
   { id: 'cards', name: 'Visiting Cards' },
-  { id: 'marketing', name: 'Brochures, Flyers & Posters' },
-  { id: 'stickers', name: 'Sticker Printing' },
   { id: 'certificates', name: 'Certificate Printing', blurb: 'Premium certificates for doctors, medical events, CMEs, conferences and institutions.' },
-  { id: 'envelopes', name: 'Envelope Printing', blurb: 'Logo-printed business envelopes for sending cards, certificates and official documents.' },
+  { id: 'marketing', name: 'Brochures, Flyers & Posters' },
   { id: 'stationery', name: 'Booklets & Catalogues' },
+  { id: 'stickers', name: 'Sticker Printing' },
+  { id: 'id-cards', name: 'PVC ID Card & Lanyard', blurb: 'PVC ID, smart and membership cards with matching printed lanyards.' },
+  { id: 'badges', name: 'Button Badges', blurb: 'Pin and button badges for events, schools and brands.' },
+  { id: 'letterheads', name: 'Letterhead / Note Pad', blurb: 'Letterheads and branded notepads with your logo, for offices, clinics, schools and events.' },
+  { id: 'envelopes', name: 'Envelope Printing', blurb: 'Logo-printed business envelopes for sending cards, certificates and official documents.' },
   // Service page, not a product category: menu and category lists link to `href` instead of listing products.
-  { id: 'design', name: 'Graphic Design & DTP', href: '/design-services', photo: 'design-services', blurb: 'Design, typing and page layout in Malayalam & English.' },
   { id: 'thesis', name: 'Thesis & Record Books', href: '/thesis-printing', photo: 'thesis-printing', blurb: 'Typing, editing, printing and binding for thesis, record books and log books.' },
   { id: 'binding', name: 'Book Binding', href: '/book-binding', photo: 'book-binding', blurb: 'Rexine, spiral, wiro and more. Ask us or visit the shop.' },
-  { id: 'services', name: 'Other Services', blurb: 'Offset printing, shape cutting, seals, PVC ID cards & lanyards and badges.' },
+  { id: 'offset', name: 'Offset Printing', blurb: 'Notices, flyers, form sheets, UV, cloth, flex and vinyl printing in bulk.' },
+  { id: 'design', name: 'Graphic Design & DTP', href: '/design-services', photo: 'design-services', blurb: 'Design, typing and page layout in Malayalam & English.' },
+  { id: 'services', name: 'Other Services', blurb: 'Shape cutting and seal making.' },
 ];
 
 /* ===== Outside-press (offset) items in Other Services: Visiting Card Printing, Offset Printing (Notices & Flyers) =====
@@ -118,11 +122,13 @@ const PRODUCTS = [
     id: 'visiting-cards', sections: ['a3-express'], name: 'Visiting Cards', cat: 'cards', art: 'card', color: '#1f6feb', popular: true,
     desc: 'Crisp business cards on thick card stock. The first impression that stays in a wallet.',
     specs: ['Standard 89 × 54 mm', 'Bleed 3 mm on all sides', 'CMYK, 300 DPI artwork'],
-    base: 1.4, minQty: 100, step: 100, days: 3,
+    base: 1.4, minQty: 150, step: 100, qtyPicks: [150, 300, 500, 1000, 2000], qtyFixed: true, days: 3,
     options: [
       { key: 'size', label: 'Size', choices: [{ label: 'Standard (89 × 54 mm)' }, { label: 'Square (64 × 64 mm)', mult: 1.15 }] },
-      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '300 GSM' }, { label: '250 GSM', mult: 0.92 }] },
-      O.paperStd, O.sides, O.colour, O.lam,
+      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '300 GSM' }, { label: '275 MIC', mult: 0.92 }] },
+      { ...O.paperStd, choices: O.paperStd.choices.filter((c) => c.label !== 'Premium').map((c) => (c.label === 'Art paper' ? { ...c, label: 'LMO' }
+        : ['Matte', 'Gloss', 'Textured'].includes(c.label) ? { ...c, offIf: { key: 'gsm', in: [1] } } : c)) }, // 275 MIC: LMO only
+      O.sides, O.colour, { ...O.lam, choices: [...O.lam.choices, { label: 'Hologram', add: 0.8, mult: 1.2 }] },
       { key: 'finishing', label: 'Finishing', multi: true, choices: [
         { label: 'Spot UV', add: 0.5, flat: 400 }, { label: 'Foiling', add: 1.0, flat: 600 }, { label: 'Embossing', add: 1.0, flat: 800 },
         { label: 'Corner rounding', add: 0.2 }, { label: 'Die cutting', add: 0.5, flat: 1000 }] },
@@ -130,14 +136,14 @@ const PRODUCTS = [
     ],
   },
   {
-    id: 'brochures', sections: ['a3-express'], name: 'Tri-fold Brochures', cat: 'marketing', art: 'brochure', color: '#c2185b', popular: true,
+    id: 'brochures', sections: ['a3-express'], name: 'Brochures', oneUpload: true, cat: 'marketing', art: 'brochure', color: '#c2185b', popular: true,
     desc: 'Folded brochures for menus, product ranges and services. Delivered folded and ready to hand out.',
     specs: ['Tri-fold or bi-fold', 'Delivered folded', 'Leave 5 mm safe area near folds'],
     base: 9, minQty: 50, step: 50, days: 4,
     options: [
-      { key: 'size', label: 'Size', choices: [{ label: 'A4 (folds to DL)' }, { label: 'A3 (folds to A4)', mult: 1.9 }] },
-      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '130 GSM' }, { label: '170 GSM', mult: 1.15 }, { label: '250 GSM', mult: 1.35 }] },
-      O.paperStd, { ...O.sides, choices: [{ label: 'Double side' }, { label: 'Single side', mult: 0.75 }] }, O.colour, O.lam,
+      { key: 'size', label: 'Size', default: 1, choices: [{ label: 'A3', mult: 1.9 }, { label: 'A4' }, { label: 'A5', mult: 0.55 }] },
+      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '130 GSM' }, { label: '170 GSM', mult: 1.15 }, { label: '230 GSM', mult: 1.3 }, { label: '300 GSM', mult: 1.45 }] },
+      { ...O.paperStd, choices: O.paperStd.choices.filter((c) => c.label !== 'Premium') }, { ...O.sides, choices: [{ label: 'Double side' }, { label: 'Single side', mult: 0.75 }] }, O.colour, O.lam,
       { key: 'finishing', label: 'Finishing', multi: true, choices: [{ label: 'UV coating', add: 1.5 }, { label: 'Spot UV', add: 3, flat: 800 }] },
       { key: 'notes', label: 'Notes', type: 'text', multiline: true, optional: true, placeholder: 'e.g. same design on both sides, please adjust the logo' },
     ],
@@ -171,14 +177,15 @@ const PRODUCTS = [
     id: 'stickers', name: 'Custom Stickers', cat: 'stickers', art: 'sticker', color: '#00897b', popular: true,
     desc: 'Art, PVC and clear stickers for branding, packaging and giveaways, printed on A3 sheets.',
     specs: ['Printed on A3 sheets (297 × 420 mm)', 'Optional scoring (kiss-cut) so each sticker peels off on its own'],
-    base: 2.5, minQty: 100, step: 100, days: 3,
+    base: 2.5, minQty: 1, maxQty: 500, step: 1, qtyPicks: [100, 200, 300, 400, 500], days: 3, // typed 1–500, quick picks in hundreds
     keywords: 'sticker printing art pvc clear custom a3 sheet scoring kiss-cut',
     // Price = Sticker type + Quantity + Scoring. Size is always an A3 sheet (fixed: shown as a label, not picked).
     options: [
-      { key: 'stype', label: 'Sticker type', choices: [{ label: 'Art sticker' }, { label: 'PVC sticker', quote: true }, { label: 'Clear sticker', quote: true }, { label: 'Die-cut sticker', quote: true }, { label: 'Custom sticker', quote: true }] },
-      { key: 'size', label: 'Size', fixed: true, choices: [{ label: 'A3 sheet' }] },
+      { key: 'stype', label: 'Sticker type', choices: [{ label: 'Art sticker' }, { label: 'PVC sticker', quote: true }, { label: 'Clear sticker', quote: true }, { label: 'Custom sticker', quote: true }] },
+      { key: 'size', label: 'Size', fixed: true, choices: [{ label: 'A3 Express' }] },
       // Scoring price is a placeholder (₹ added per piece), same as the old die-cut rate; set the real rate here.
-      { key: 'scoring', label: 'Scoring required?', specLabel: 'Scoring', hint: 'Sticker is scored so each one can be peeled off the sheet individually.',
+      { key: 'scoring', label: 'Scoring required?', specLabel: 'Scoring', showIf: { key: 'stype', in: [3] }, // Custom sticker only
+        hint: 'Sticker is scored so each one can be peeled off the sheet individually.',
         choices: [{ label: 'No' }, { label: 'Yes', add: 0.4 }] },
     ],
   },
@@ -304,9 +311,40 @@ const PRODUCTS = [
 
   /* Book Binding is not orderable online: it is a service page (/book-binding, see BINDING_* below). */
 
+  /* ---------- Letterheads and notepads (price on request: set real rates in Admin → Products & pricing) ---------- */
+  {
+    id: 'letterheads', name: 'Letterhead Printing', cat: 'letterheads', art: 'letterhead', color: '#37474f', base: null, minQty: 100, maxQty: 1000, step: 1, qtyPicks: [100, 250, 500, 750, 1000], days: null, // typed 100–1000
+    desc: 'Letterheads with your logo, address and contact details for offices, clinics, schools and businesses.',
+    specs: ['A4 and A5', 'Single or double side', 'Price on request'],
+    keywords: 'letterhead letter head letter pad office stationery company logo',
+    options: [
+      { key: 'size', label: 'Size', choices: [{ label: 'A4' }, { label: 'A5' }] },
+      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '80 GSM' }, { label: '100 GSM' }] },
+      { key: 'paper', label: 'Paper material', choices: [{ label: 'Maplitho' }, { label: 'Bond paper' }] },
+      { key: 'sides', label: 'Printing', choices: [{ label: 'Single side' }, { label: 'Double side' }] },
+      { key: 'colour', label: 'Colour', choices: [{ label: 'Full colour' }, { label: 'Single colour' }] },
+      { key: 'pad', label: 'Do you want to make a pad?', specLabel: 'Pad', hint: 'Sheets glued at the top into a tear-off pad.', choices: [{ label: 'No' }, { label: 'Yes' }] },
+      { key: 'notes', label: 'Notes', type: 'text', multiline: true, optional: true, placeholder: 'e.g. logo on top, address in the footer' },
+    ],
+  },
+  {
+    id: 'notepads', name: 'Notepad Printing', cat: 'letterheads', art: 'booklet', color: '#5d4037', base: null, minQty: 1, step: 1, days: null,
+    desc: 'Branded notepads with your logo on every sheet, for offices, events, hotels and giveaways.',
+    specs: ['A4, A5 and A6', '25, 50 or 100 sheets per pad', 'Price on request'],
+    keywords: 'notepad note pad writing pad memo pad scribbling pad office stationery logo',
+    options: [
+      { key: 'size', label: 'Size', choices: [{ label: 'A4' }, { label: 'A5' }, { label: 'A6' }] },
+      { key: 'sheets', label: 'Sheets per pad', choices: [{ label: '25 sheets' }, { label: '50 sheets' }, { label: '100 sheets' }] },
+      { key: 'gsm', label: 'Paper thickness', choices: [{ label: '70 GSM' }, { label: '80 GSM' }] },
+      { key: 'paper', label: 'Paper material', choices: [{ label: 'Maplitho' }, { label: 'Bond paper' }] },
+      { key: 'colour', label: 'Colour', choices: [{ label: 'Full colour' }, { label: 'Single colour' }] },
+      { key: 'binding', label: 'Binding', choices: [{ label: 'Top glued' }, { label: 'Spiral' }] },
+      { key: 'notes', label: 'Notes', type: 'text', multiline: true, optional: true, placeholder: 'e.g. logo on top, lines on the page' },
+    ],
+  },
   /* ---------- Other Services ---------- */
   {
-    id: 'offset-printing', name: 'Offset Printing', cat: 'services', art: 'flyer', color: '#283593', base: null, minQty: 1, step: 1, days: null,
+    id: 'offset-printing', name: 'Offset Printing', cat: 'offset', art: 'flyer', color: '#283593', base: null, minQty: 1, step: 1, days: null,
     desc: 'Form sheets, UV print, embossing, cloth, flex and vinyl printing.',
     specs: ['Best value for large quantities', 'Price on request'],
     options: [
@@ -318,7 +356,7 @@ const PRODUCTS = [
   },
   {
     // Offset visiting cards (outside press): from 1000, fixed quantity steps only. Separate from the main "Visiting Cards".
-    id: 'offset-visiting-cards', name: 'Visiting Card Printing', cat: 'services', art: 'card', color: '#1f6feb',
+    id: 'offset-visiting-cards', name: 'Visiting Card Printing', cat: 'cards', art: 'card', color: '#1f6feb',
     desc: 'Offset-printed visiting cards in bulk, from 1000 cards. Choose your card and finish, upload your design and we handle the rest.',
     specs: ['Standard size 89 × 54 mm', 'From 1000 cards', 'Upload your design (PDF or image)'],
     keywords: 'visiting card business card offset bulk 1000 laminated velvet',
@@ -334,7 +372,7 @@ const PRODUCTS = [
   },
   {
     // Offset sheets (outside press): notices, flyers, handbills. From 1000, fixed quantity steps only.
-    id: 'offset-sheets', name: 'Offset Printing (Notices & Flyers)', cat: 'services', art: 'flyer', color: '#283593',
+    id: 'offset-sheets', name: 'Offset Printing (Notices & Flyers)', cat: 'offset', art: 'flyer', color: '#283593',
     desc: 'Low-cost offset printing for notices, flyers and handbills in bulk, from 1000 copies. 130 GSM A4 is the most popular.',
     specs: ['130 GSM A4 and more', 'From 1000 copies', 'Upload your design (PDF or image)'],
     keywords: 'offset notice notices flyer flyers handbill pamphlet leaflet bulk 1000 130 gsm a4 maplitho',
@@ -361,13 +399,12 @@ const PRODUCTS = [
   },
   {
     id: 'seal-making', name: 'Seal Making', cat: 'services', art: 'card', color: '#b71c1c', base: null, minQty: 1, step: 1, days: null,
-    desc: 'Pre-ink, rubber, address and custom seals made to your text or logo.',
+    desc: 'Pre-ink seals made to your text or logo.',
     specs: ['Send your text and logo', 'Price on request'],
-    keywords: 'stamp rubber stamp',
+    keywords: 'stamp pre-ink seal self-inking',
     options: [
-      { key: 'type', label: 'Seal type', choices: [{ label: 'Pre-ink seal' }, { label: 'Rubber seal' }, { label: 'Address seal' }, { label: 'Custom seal' }] },
+      { key: 'type', label: 'Seal type', fixed: true, choices: [{ label: 'Pre-ink seal' }] },
       { key: 'sealText', label: 'Seal text', type: 'text', multiline: true, placeholder: 'Type the text exactly as it should appear' },
-      { key: 'size', label: 'Size', choices: [{ label: 'Small (up to 40 mm)' }, { label: 'Medium (up to 60 mm)' }, { label: 'Large (up to 80 mm)' }, { label: 'Other (tell us)' }] },
       { key: 'ink', label: 'Ink colour', choices: [{ label: 'Blue' }, { label: 'Black' }, { label: 'Red' }, { label: 'Violet' }, { label: 'Green' }] },
       { key: 'logo', label: 'Logo', type: 'upload', allow: ['png', 'jpg', 'jpeg', 'pdf', 'svg', 'ai', 'cdr'], hint: 'Optional' },
     ],
@@ -375,28 +412,28 @@ const PRODUCTS = [
   {
     // Card and lanyard in one product (the old /product/lanyards page redirects here; see next.config.mjs).
     // "What do you need?" shows only the card fields, only the lanyard fields, or both.
-    id: 'pvc-id-cards', name: 'PVC ID Card & Lanyard', cat: 'services', art: 'card', color: '#1565c0', base: null, minQty: 1, step: 1, days: null,
+    id: 'pvc-id-cards', name: 'PVC ID Card & Lanyard', cat: 'id-cards', art: 'card', color: '#1565c0', base: null, minQty: 1, step: 1, days: null,
     desc: 'PVC ID cards, smart cards and membership cards printed with each person’s name and photo, with matching printed lanyards. Order the cards, the lanyards, or both.',
     specs: ['CR80 card size (85.6 × 54 mm)', 'Upload a data sheet and photos', 'Your logo or text printed along the strap', 'Price on request'],
-    keywords: 'identity card school office staff employee lanyard tag strap',
+    keywords: 'identity card school office staff employee delegate conference event lanyard tag strap',
     options: [
       { key: 'need', label: 'What do you need?', specLabel: 'Order', choices: [{ label: 'ID card + lanyard' }, { label: 'ID card only' }, { label: 'Lanyard only' }] },
-      { key: 'type', label: 'Card type', choices: [{ label: 'PVC ID card' }, { label: 'Smart card' }, { label: 'Membership card' }], showIf: { key: 'need', in: [0, 1] } },
+      { key: 'type', label: 'Card type', choices: [{ label: 'PVC ID card' }, { label: 'Smart card' }, { label: 'Membership card' }, { label: 'Delegate card' }], showIf: { key: 'need', in: [0, 1] } },
       { key: 'sides', label: 'Card printing', choices: [{ label: 'Single side' }, { label: 'Double side' }], showIf: { key: 'need', in: [0, 1] } },
       { key: 'width', label: 'Lanyard strap width', choices: [{ label: '12 mm' }, { label: '16 mm' }, { label: '20 mm' }, { label: '25 mm' }], showIf: { key: 'need', in: [0, 2] } },
       { key: 'lsides', label: 'Lanyard printing', choices: [{ label: 'One side' }, { label: 'Both sides' }], showIf: { key: 'need', in: [0, 2] } },
-      { key: 'hook', label: 'Lanyard hook', choices: [{ label: 'Metal hook' }, { label: 'Plastic hook' }, { label: 'With card holder' }], showIf: { key: 'need', in: [0, 2] } },
+      { key: 'hook', label: 'Lanyard hook', choices: [{ label: 'Metal hook' }, { label: 'Plastic hook' }, { label: 'With card holder' }, { label: 'Double side hook' }], showIf: { key: 'need', in: [0, 2] } },
       { key: 'datasheet', label: 'Data sheet (Excel / CSV)', type: 'upload', allow: ['xlsx', 'xls', 'csv'], hint: 'Name, ID number and other details, one person per row', showIf: { key: 'need', in: [0, 1] } },
       { key: 'photos', label: 'Photos (ZIP)', type: 'upload', allow: ['zip'], hint: 'Name each photo to match the data sheet', showIf: { key: 'need', in: [0, 1] } },
     ],
   },
   {
-    id: 'button-badges', name: 'Button Badges', cat: 'services', art: 'sticker', color: '#c62828', base: null, minQty: 1, step: 1, days: null,
-    desc: 'Pin badges, button badges, event badges and custom badges with your artwork.',
-    specs: ['Round badges', 'Price on request'],
-    keywords: 'pin badge',
+    id: 'button-badges', name: 'Button Badges', cat: 'badges', art: 'sticker', color: '#c62828', base: null, minQty: 1, step: 1, days: null,
+    desc: 'Round badges, square badges, name plates and custom badges with your artwork.',
+    specs: ['Round, square and name plate badges', 'Price on request'],
+    keywords: 'pin badge button badge round square name plate',
     options: [
-      { key: 'type', label: 'Badge type', choices: [{ label: 'Pin badge' }, { label: 'Button badge' }, { label: 'Event badge' }, { label: 'Custom badge' }] },
+      { key: 'type', label: 'Badge type', choices: [{ label: 'Round badge' }, { label: 'Square badge' }, { label: 'Name plate' }, { label: 'Custom badge' }] },
       { key: 'size', label: 'Size', choices: [{ label: '32 mm' }, { label: '44 mm' }, { label: '58 mm' }, { label: '75 mm' }] },
     ],
   },
@@ -416,7 +453,7 @@ const SERVICE_GROUPS = [
   { title: 'Envelope Printing', items: 'Logo-printed business envelopes: A3, A4, A5, 9 × 6 in, 10.5 × 4.5 in and custom', href: '/product/envelopes' },
   { title: 'Offset Printing', items: 'Form sheets, UV print, embossing, cloth, flex and vinyl print', href: '/product/offset-printing' },
   { title: 'Shape Cutting & Scoring', items: 'Custom shapes, scoring and creasing for folders, boxes and cards', href: '/product/shape-cutting' },
-  { title: 'Seal Making', items: 'Pre-ink, rubber, address and custom seals', href: '/product/seal-making' },
+  { title: 'Seal Making', items: 'Pre-ink seals with your text or logo', href: '/product/seal-making' },
   { title: 'PVC ID Card & Lanyard', items: 'PVC ID, smart and membership cards, customised lanyards, or both', href: '/product/pvc-id-cards' },
   { title: 'Button Badges', items: 'Pin, button, event and custom badges', href: '/product/button-badges' },
 ];
@@ -450,7 +487,7 @@ const BIG_MACHINES = [
    Add, remove or reorder freely. photo = put the real photo at that path (any size; cropped to fit).
    href = optional link to the related service. The last two are suggestions: rename or remove them. */
 const SHOP_MACHINES = [
-  { name: 'Seal / Stamp Making Machine', desc: 'Rubber stamps & seals', photo: '/img/machines/small/seal-stamp.jpg', href: '/product/seal-making' },
+  { name: 'Seal / Stamp Making Machine', desc: 'Pre-ink seals', photo: '/img/machines/small/seal-stamp.jpg', href: '/product/seal-making' },
   { name: 'ID Card / PVC Card Printer', desc: 'ID cards, PVC cards', photo: '/img/machines/small/id-card-printer.jpg', href: '/product/pvc-id-cards' },
   { name: 'Epson Colour Printer', desc: 'Photo & colour prints', photo: '/img/machines/small/epson-colour.jpg', href: '/print' },
   { name: 'Sticker Cutting Machine', desc: 'Sticker cutting & scoring', photo: '/img/machines/small/sticker-cutting.jpg', href: '/product/stickers' },

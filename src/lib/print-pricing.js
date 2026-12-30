@@ -4,9 +4,17 @@
 
 export const PRINT_MAX_MB = 50;
 export const PRINT_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
-export const SIZES = ['A4', 'A3'];
-export const GSMS = [100, 130, 170, 300];
+// Colour sizes: 'A3' is A3 Express (kept as 'A3' so older carts and orders keep their meaning), 'A3N' is regular A3.
+export const SIZES = ['A3', 'A3N', 'A4'];
+export const SIZE_LABEL = { A3: 'A3 Express', A3N: 'A3', A4: 'A4' };
+export const GSMS = [70, 80, 100, 130, 170, 230, 300];
+// Colour paper material: Maplitho is the base; others add rates.colour.extra.material[m] paise per printed side.
+export const MATERIALS = ['maplitho', 'art'];
+export const MATERIAL_LABEL = { maplitho: 'Maplitho', art: 'Art paper' };
 export const SIDES = ['single', 'double'];
+// B&W: base slab rates are A4 on 70 GSM; other sizes / thicknesses add rates.bw.extra.size[size] / .gsm[gsm] paise per printed side.
+export const BW_SIZES = ['A4', 'A3', 'Legal'];
+export const BW_GSMS = [70, 80, 100];
 export const MAX_COPIES = 10000;
 export const MAX_QTY = 1000000;
 
@@ -43,13 +51,15 @@ export function rateRow(rates, o) {
   if (o.type === 'bw') {
     const row = rates.bw?.rates?.[o.side];
     if (!row) throw new Error('No B&W rate for this side');
-    return { slabs: rates.bw.slabs, row };
+    const add = (rates.bw.extra?.size?.[o.size] || 0) + (rates.bw.extra?.gsm?.[String(o.gsm)] || 0);
+    return { slabs: rates.bw.slabs, row: add ? row.map((r) => r + add) : row };
   }
   if (o.type === 'colour') {
     const slabs = rates.colour?.slabs?.[o.size];
     const row = rates.colour?.rates?.[o.size]?.[String(o.gsm)]?.[o.side];
-    if (!slabs || !row) throw new Error(`No colour rate for ${o.size} ${o.gsm} GSM ${o.side} side`);
-    return { slabs, row };
+    if (!slabs || !row) throw new Error(`No colour rate for ${SIZE_LABEL[o.size] || o.size} ${o.gsm} GSM ${o.side} side`);
+    const add = rates.colour.extra?.material?.[o.material] || 0;
+    return { slabs, row: add ? row.map((r) => r + add) : row };
   }
   throw new Error('Unknown print type');
 }
@@ -61,11 +71,17 @@ export function normalise(options) {
   const o = { ...options };
   if (!['bw', 'colour'].includes(o.type)) return { ok: false, error: 'Choose B&W or Colour printing.' };
   if (!SIDES.includes(o.side)) return { ok: false, error: 'Choose single or double side.' };
-  if (o.type === 'bw') { o.size = 'A4'; o.gsm = null; }
+  if (o.type === 'bw') {
+    o.size = o.size ?? 'A4'; o.gsm = o.gsm == null ? 70 : Number(o.gsm); // older carts sent no size / GSM: A4, 70 GSM
+    if (!BW_SIZES.includes(o.size)) return { ok: false, error: `Choose ${BW_SIZES.join(', ')}.` };
+    if (!BW_GSMS.includes(o.gsm)) return { ok: false, error: 'Choose a paper thickness (GSM).' };
+  }
   else {
-    if (!SIZES.includes(o.size)) return { ok: false, error: 'Choose A4 or A3.' };
+    if (!SIZES.includes(o.size)) return { ok: false, error: 'Choose a paper size.' };
     o.gsm = Number(o.gsm);
     if (!GSMS.includes(o.gsm)) return { ok: false, error: 'Choose a paper thickness (GSM).' };
+    o.material = o.material ?? 'maplitho'; // older carts sent no material
+    if (!MATERIALS.includes(o.material)) return { ok: false, error: 'Choose a paper material.' };
   }
   o.pageCounts = (o.pageCounts || []).map(Number);
   if (o.pageCounts.some((p) => !isInt(p) || p < 1)) return { ok: false, error: 'Page count must be a whole number of at least 1.' };
@@ -83,7 +99,7 @@ export function normalise(options) {
 
 /**
  * calculatePrice(options, rates)
- * options: { type: 'bw'|'colour', side: 'single'|'double', size?: 'A4'|'A3', gsm?: 100|130|170|300,
+ * options: { type: 'bw'|'colour', side: 'single'|'double', size?: BW_SIZES (B&W) | SIZES (colour), gsm?: BW_GSMS (B&W) | GSMS (colour), material?: MATERIALS (colour),
  *            pageCounts: number[] (one per uploaded file), copies: number, manualQty?: number (colour, no file) }
  * Charged per printed side. Returns amounts in paise:
  *   { ok, quantity, pages, copies, sheets, ratePerUnit, total, effectiveRate, slab, slabLabel, capped, nextSlabHint }
@@ -116,7 +132,7 @@ export function calculatePrice(options, rates) {
     ratePerUnit: r.rate, total: r.total, effectiveRate: Math.round(r.total / quantity),
     slab: r.slab, slabLabel: slabLabel(slabs, r.slab), capped: r.cappedBy !== null,
     cappedAt: r.cappedBy !== null ? slabs[r.cappedBy] : null, nextSlabHint,
-    options: { type: o.type, side: o.side, size: o.size, gsm: o.gsm, copies: o.copies, manualQty: manual ? o.manualQty : null },
+    options: { type: o.type, side: o.side, size: o.size, gsm: o.gsm, material: o.type === 'colour' ? o.material : undefined, copies: o.copies, manualQty: manual ? o.manualQty : null },
   };
 }
 
@@ -131,9 +147,18 @@ export function validateRates(rates) {
   };
   checkSlabs(rates?.bw?.slabs, 'B&W');
   for (const side of SIDES) checkRow(rates?.bw?.rates?.[side], rates?.bw?.slabs?.length, `B&W ${side}`);
+  const ex = rates?.bw?.extra; // optional; missing = no extra charge
+  for (const [group, keys] of [['size', BW_SIZES], ['gsm', BW_GSMS]]) for (const k of keys) {
+    const v = ex?.[group]?.[k];
+    if (v !== undefined && (!isInt(v) || v < 0)) errs.push(`B&W extra for ${k}${group === 'gsm' ? ' GSM' : ''}: must be 0 or more whole paise`);
+  }
   for (const size of SIZES) {
     checkSlabs(rates?.colour?.slabs?.[size], `Colour ${size}`);
-    for (const g of GSMS) for (const side of SIDES) checkRow(rates?.colour?.rates?.[size]?.[g]?.[side], rates?.colour?.slabs?.[size]?.length, `Colour ${size} ${g} GSM ${side}`);
+    for (const g of GSMS) for (const side of SIDES) checkRow(rates?.colour?.rates?.[size]?.[g]?.[side], rates?.colour?.slabs?.[size]?.length, `Colour ${SIZE_LABEL[size]} ${g} GSM ${side}`);
+  }
+  for (const m of MATERIALS) {
+    const v = rates?.colour?.extra?.material?.[m];
+    if (v !== undefined && (!isInt(v) || v < 0)) errs.push(`Colour extra for ${MATERIAL_LABEL[m]}: must be 0 or more whole paise`);
   }
   return errs;
 }
@@ -142,5 +167,5 @@ export function validateRates(rates) {
 export const rupees = (paise) => '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function describePrint(o) {
   const side = o.side === 'double' ? 'Double side' : 'Single side';
-  return o.type === 'bw' ? ['A4', 'Black & white', side] : [o.size, `${o.gsm} GSM`, 'Colour', side];
+  return o.type === 'bw' ? [o.size || 'A4', `${o.gsm || 70} GSM`, 'Black & white', side] : [SIZE_LABEL[o.size] || o.size, `${o.gsm} GSM`, MATERIAL_LABEL[o.material || 'maplitho'], 'Colour', side];
 }

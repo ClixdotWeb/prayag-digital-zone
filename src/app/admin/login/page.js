@@ -28,7 +28,7 @@ export default function StaffLogin() {
     <div className="adm-login">
       <form className="adm-login-box" onSubmit={submit}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/img/logo-light.png" alt="Prayag Digital Zone" className="adm-login-logo" width="439" height="300" />
+        <img src="/img/logo-wide.png" alt="Prayag Digital Zone" className="adm-login-logo" width="1227" height="296" />
         <h1>Staff sign in</h1>
         <p className="muted small">Admin panel for Prayag Digital Zone staff.</p>
         <label className="field">Email

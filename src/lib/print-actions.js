@@ -2,7 +2,7 @@
 // and re-checks them with the server before payment.
 import { store, save, toast, uid } from './core';
 import { navigate, openCart } from './session';
-import { describePrint, PRINT_MAX_MB, PRINT_TYPES } from './print-pricing';
+import { describePrint, PRINT_MAX_MB, PRINT_TYPES, SIZE_LABEL } from './print-pricing';
 
 export const PRINT_DAYS = 1; // production days for print jobs (used for the order due date)
 
@@ -43,7 +43,7 @@ export async function addPrintToCart(options, files, then = 'drawer') {
   const specs = [...describePrint(o), p.manual ? `${p.quantity.toLocaleString('en-IN')} prints` : `${p.pages} page(s) × ${p.copies} cop${p.copies === 1 ? 'y' : 'ies'}`, `${p.sheets.toLocaleString('en-IN')} sheets`];
   store.S.cart.push({
     id: uid(), kind: 'print', pid: null,
-    name: o.type === 'bw' ? 'B&W A4 printing' : `Colour printing ${o.size}`,
+    name: o.type === 'bw' ? `B&W printing ${o.size || 'A4'}` : `Colour printing ${SIZE_LABEL[o.size] || o.size}`,
     qty: p.quantity, specs, per: p.effectiveRate / 100, flat: 0, total: p.total / 100, totalPaise: p.total,
     files: q.files.map((m) => ({ id: m.id, name: m.name, size: m.size, ext: m.ext, pages: m.pages, version: 1, at: m.at, url: `/api/print/files/${m.id}` })),
     print: { options: o, quote: p, token: q.token },

@@ -2,7 +2,7 @@
 // Admin > Print rates — edits data/print-rates.json through /api/print/rates (needs the admin key from .env.local).
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/core';
-import { GSMS, SIDES, slabLabel } from '@/lib/print-pricing';
+import { BW_GSMS, BW_SIZES, GSMS, MATERIALS, MATERIAL_LABEL, SIDES, SIZES, SIZE_LABEL, slabLabel } from '@/lib/print-pricing';
 import { fetchRates } from '@/lib/print-actions';
 
 const KEY_STORE = 'prayag-print-admin-key';
@@ -47,6 +47,14 @@ export default function PrintRates() {
     row[i] = paise;
     setRates(next);
   };
+  // B&W extras: ₹ added per printed side for other sizes / thicker paper (0 allowed).
+  const editExtra = (group, k, value, kind = 'bw') => {
+    const paise = Math.round((parseFloat(value) || 0) * 100);
+    if (paise < 0) { toast('Extra can’t be below ₹0'); return; }
+    const next = clone(rates);
+    next[kind].extra = next[kind].extra || {}; next[kind].extra[group] = { ...(next[kind].extra[group] || {}), [k]: paise };
+    setRates(next);
+  };
   const save = async () => {
     setSaving(true);
     try { sessionStorage.setItem(KEY_STORE, key); } catch { /* storage blocked */ }
@@ -64,12 +72,40 @@ export default function PrintRates() {
     {rates.placeholder && <div className="pnote"><span><b>These are placeholder rates, not the real tariff.</b> Enter the real rates, untick “placeholder” and save.</span></div>}
     <p className="muted">Rates are in rupees per printed side, before GST. Each order is charged at its slab rate, but never more than the price of a bigger slab’s minimum order.{rates.updatedAt ? ` Last saved ${new Date(rates.updatedAt).toLocaleString('en-IN')}.` : ''}</p>
 
-    <RateTable title="B&W A4" slabs={rates.bw.slabs} onEdit={edit}
+    <RateTable title="B&W (A4, 70 GSM)" slabs={rates.bw.slabs} onEdit={edit}
       rows={SIDES.map((s) => [side(s), ['bw', 'rates', s], rates.bw.rates[s]])} />
-    {['A4', 'A3'].map((size) => (
-      <RateTable key={size} title={`Colour ${size === 'A3' ? 'A3 Express' : 'A4'}`} slabs={rates.colour.slabs[size]} onEdit={edit}
+    <div className="mt">
+      <h3>B&W extras</h3>
+      <p className="small muted">Added to the B&W rate above, per printed side. A4 and 70 GSM are the base (₹0).</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>₹ extra per printed side</th>{BW_SIZES.filter((x) => x !== 'A4').map((x) => <th key={x} className="num">{x}</th>)}{BW_GSMS.filter((g) => g !== 70).map((g) => <th key={g} className="num">{g} GSM</th>)}</tr></thead>
+        <tbody><tr><td>Extra</td>
+          {[...BW_SIZES.filter((x) => x !== 'A4').map((x) => ['size', x]), ...BW_GSMS.filter((g) => g !== 70).map((g) => ['gsm', String(g)])].map(([group, k]) => {
+            const v = rates.bw.extra?.[group]?.[k] || 0;
+            return <td key={group + k} className="num"><input type="number" min="0" step="0.01" defaultValue={toRs(v)} key={`${group}-${k}-${v}`} style={{ width: 90 }}
+              onBlur={(e) => editExtra(group, k, e.target.value)} aria-label={`Extra for ${k}${group === 'gsm' ? ' GSM' : ''}`} /></td>;
+          })}
+        </tr></tbody>
+      </table></div>
+    </div>
+    {SIZES.map((size) => (
+      <RateTable key={size} title={`Colour ${SIZE_LABEL[size]} (Maplitho)`} slabs={rates.colour.slabs[size]} onEdit={edit}
         rows={GSMS.flatMap((g) => SIDES.map((s) => [`${g} GSM · ${side(s)}`, ['colour', 'rates', size, String(g), s], rates.colour.rates[size][g][s]]))} />
     ))}
+    <div className="mt">
+      <h3>Colour extras</h3>
+      <p className="small muted">Added to the colour rates above, per printed side. Maplitho is the base (₹0).</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>₹ extra per printed side</th>{MATERIALS.filter((m) => m !== 'maplitho').map((m) => <th key={m} className="num">{MATERIAL_LABEL[m]}</th>)}</tr></thead>
+        <tbody><tr><td>Extra</td>
+          {MATERIALS.filter((m) => m !== 'maplitho').map((m) => {
+            const v = rates.colour.extra?.material?.[m] || 0;
+            return <td key={m} className="num"><input type="number" min="0" step="0.01" defaultValue={toRs(v)} key={`mat-${m}-${v}`} style={{ width: 90 }}
+              onBlur={(e) => editExtra('material', m, e.target.value, 'colour')} aria-label={`Extra for ${MATERIAL_LABEL[m]}`} /></td>;
+          })}
+        </tr></tbody>
+      </table></div>
+    </div>
 
     <div className="card row mt" style={{ alignItems: 'flex-end' }}>
       <label className="check"><input type="checkbox" checked={!!rates.placeholder} onChange={(e) => setRates({ ...rates, placeholder: e.target.checked })} /> Placeholder rates (shows “Sample rates” to customers)</label>

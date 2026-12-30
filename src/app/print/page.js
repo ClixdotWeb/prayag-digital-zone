@@ -1,13 +1,13 @@
 'use client';
-// /print — instant price calculator with file upload (B&W A4, and Colour A4 / A3 Express).
+// /print — instant price calculator with file upload (B&W A4 / A3 / Legal, and Colour A3 Express / A3 / A4).
 // Prices come from the server's rate card; the same pricing function runs here (instant) and on the server (verified).
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { fileSize, toast } from '@/lib/core';
-import { calculatePrice, GSMS, PRINT_MAX_MB, rupees } from '@/lib/print-pricing';
+import { BW_GSMS, BW_SIZES, calculatePrice, GSMS, MATERIALS, MATERIAL_LABEL, PRINT_MAX_MB, rupees, SIZES, SIZE_LABEL } from '@/lib/print-pricing';
 import { addPrintToCart, fetchRates, precheck, uploadPrintFile } from '@/lib/print-actions';
 
-const TABS = [['bw', 'B&W A4'], ['colour', 'Colour · A3 Express']];
+const TABS = [['bw', 'B&W'], ['colour', 'Colour']];
 
 function Chips({ value, options, onPick, label }) {
   return (
@@ -35,6 +35,9 @@ export default function PrintPage() {
   const [side, setSide] = useState('single');
   const [size, setSize] = useState('A4');
   const [gsm, setGsm] = useState(130);
+  const [material, setMaterial] = useState('maplitho');
+  const [bwSize, setBwSize] = useState('A4');
+  const [bwGsm, setBwGsm] = useState(70);
   const [copies, setCopies] = useState('1');
   const [manualQty, setManualQty] = useState('');
   const [files, setFiles] = useState([]); // { key, name, size, status: 'uploading'|'ok'|'error', error?, meta? }
@@ -45,11 +48,12 @@ export default function PrintPage() {
 
   const ready = files.filter((f) => f.status === 'ok');
   const uploading = files.some((f) => f.status === 'uploading');
-  const options = { type, side, size, gsm, copies: parseInt(copies, 10), manualQty: parseInt(manualQty, 10), pageCounts: ready.map((f) => f.meta.pages) };
+  const pSize = type === 'bw' ? bwSize : size, pGsm = type === 'bw' ? bwGsm : gsm;
+  const options = { type, side, size: pSize, gsm: pGsm, material: type === 'colour' ? material : undefined, copies: parseInt(copies, 10), manualQty: parseInt(manualQty, 10), pageCounts: ready.map((f) => f.meta.pages) };
   const hasInput = ready.length > 0 || (type === 'colour' && manualQty !== '');
   const price = useMemo(() => (rates && hasInput ? calculatePrice(options, rates) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rates, type, side, size, gsm, copies, manualQty, files]);
+    [rates, type, side, size, gsm, material, bwSize, bwGsm, copies, manualQty, files]);
 
   const take = (list) => {
     for (const f of Array.from(list || [])) {
@@ -67,7 +71,7 @@ export default function PrintPage() {
   const add = async (then) => {
     setBusy(true);
     try {
-      await addPrintToCart({ type, side, size, gsm, copies: options.copies, manualQty: ready.length ? null : options.manualQty }, ready.map((f) => f.meta), then);
+      await addPrintToCart({ type, side, size: pSize, gsm: pGsm, material: options.material, copies: options.copies, manualQty: ready.length ? null : options.manualQty }, ready.map((f) => f.meta), then);
       setFiles([]); setCopies('1'); setManualQty('');
     } catch (e) { toast('Could not add to cart', e.message); }
     setBusy(false);
@@ -114,14 +118,29 @@ export default function PrintPage() {
             )}
           </div>
 
+          {type === 'bw' && <>
+            <div className="ps-opt">
+              <div className="ps-lbl">Paper size</div>
+              <Chips label="Paper size" value={bwSize} onPick={setBwSize} options={BW_SIZES.map((x) => [x, x])} />
+            </div>
+            <div className="ps-opt">
+              <div className="ps-lbl">Paper thickness</div>
+              <Chips label="Paper thickness" value={bwGsm} onPick={setBwGsm} options={BW_GSMS.map((g) => [g, `${g} GSM`])} />
+            </div>
+          </>}
+
           {type === 'colour' && <>
             <div className="ps-opt">
               <div className="ps-lbl">Paper size</div>
-              <Chips label="Paper size" value={size} onPick={setSize} options={[['A4', 'A4'], ['A3', 'A3 Express']]} />
+              <Chips label="Paper size" value={size} onPick={setSize} options={SIZES.map((x) => [x, SIZE_LABEL[x]])} />
             </div>
             <div className="ps-opt">
               <div className="ps-lbl">Paper thickness</div>
               <Chips label="Paper thickness" value={gsm} onPick={setGsm} options={GSMS.map((g) => [g, `${g} GSM`])} />
+            </div>
+            <div className="ps-opt">
+              <div className="ps-lbl">Paper material</div>
+              <Chips label="Paper material" value={material} onPick={setMaterial} options={MATERIALS.map((m) => [m, MATERIAL_LABEL[m]])} />
             </div>
           </>}
 
@@ -132,7 +151,7 @@ export default function PrintPage() {
 
           {ready.length > 0 || type === 'bw' ? (
             <div className="ps-opt pr-last">
-              <div className="ps-lbl">Copies <span className="muted">· of every file</span></div>
+              <div className="ps-lbl">Quantity <span className="muted">· copies of every file</span></div>
               <Stepper label="copies" value={copies} onChange={setCopies} />
             </div>
           ) : (

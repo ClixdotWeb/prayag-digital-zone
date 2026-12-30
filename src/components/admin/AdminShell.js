@@ -136,7 +136,7 @@ export default function AdminShell({ children }) {
     <div className={`adm${collapsed ? ' collapsed' : ''}${drawer ? ' drawer-open' : ''}`}>
       <aside className="adm-side" id="adm-side" aria-label="Admin menu">
         <div className="adm-brand">
-          <Link href="/admin/dashboard" className="adm-logo" aria-label="Admin dashboard"><img src="/img/logo-light.png" alt="Prayag Digital Zone" width="439" height="300" /></Link>
+          <Link href="/admin/dashboard" className="adm-logo" aria-label="Admin dashboard"><img src="/img/logo-wide.png" alt="Prayag Digital Zone" width="1227" height="296" /></Link>
           <button type="button" className="adm-x" aria-label="Close menu" onClick={() => setDrawer(false)}><AIcon name="close" /></button>
         </div>
         <nav className="adm-nav">
